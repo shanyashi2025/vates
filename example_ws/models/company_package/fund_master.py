@@ -147,7 +147,7 @@ def fund_rebalance(model_engine: ProjModelEngine, fund: FundAccount, rebalance_p
 
     if _rebalance_this_month(period.month, rebalance_params.rebalance_freq):
         profile_assets = AssetMaster.profile_from_df(
-            assets_df_dict, model_engine=model_engine, econs=econs, fund_id=fund_id
+            assets_df_dict, model_engine=model_engine, econ_master=econs, fund_id=fund_id
         ).all
         size_type = rebalance_params.fund_size_type.upper()
         asset_size_basis = rebalance_params.asset_size_basis

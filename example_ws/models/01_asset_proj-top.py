@@ -12,7 +12,7 @@ except ImportError:
 def assets_projection(model: ProjModelEngine, assets_df_dict: dict, econ_master: EconMaster):
     econ_master.update()
     if model.time == 0:
-        model.assets = AssetMaster.existing_from_df(assets_df_dict, model_engine=model, econs=econ_master).all
+        model.assets = AssetMaster.existing_from_df(assets_df_dict, model_engine=model, econ_master=econ_master).all
     else:
         for asset in model.assets:
             if isinstance(asset, Cash):

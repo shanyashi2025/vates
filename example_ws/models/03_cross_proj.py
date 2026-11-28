@@ -144,7 +144,7 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
     )
 
     # 60-day moving average of government bond yield curve
-    gby_60d_ma_curve = next((x.econ_obj for x in econ_master.yield_curves if x.econ_obj.curve_id == 'gby_60d_ma'), None)
+    gby_60d_ma_curve = next((x.econ_obj for x in econ_master.base_yield_curves if x.econ_obj.curve_id == 'gby_60d_ma'), None)
     if gby_60d_ma_curve is None:
         raise ValueError(f"'gby_60d_ma' is not found in {filename_dict["esg_params"]}.")
 
@@ -201,7 +201,7 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
         }
         aging_assets_master_dict = {
             key: AssetMaster.existing_from_df(
-                aging_assets_df_dict, model_engine=m, econs=econ_master, fund_id=key)
+                aging_assets_df_dict, model_engine=m, econ_master=econ_master, fund_id=key)
             for key in mc_units.keys()
         }
 
@@ -219,9 +219,9 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
                 ctx.mc_equity += asset.market_value * mc_factor_equity
             # --- (3.1.2) interest rate risk mc ---
             for asset in aging_assets_master.fixed_bond_ls:
-                ctx.aa_int_base += asset.pricer.calculate_market_price(p, cross_intba_spot) * asset.qty
-                ctx.aa_int_up += asset.pricer.calculate_market_price(p, cross_intup_spot) * asset.qty
-                ctx.aa_int_dn += asset.pricer.calculate_market_price(p, cross_intdn_spot) * asset.qty
+                ctx.aa_int_base += asset.pricer.calculate_market_price(p, spot=cross_intba_spot) * asset.qty
+                ctx.aa_int_up += asset.pricer.calculate_market_price(p, spot=cross_intup_spot) * asset.qty
+                ctx.aa_int_dn += asset.pricer.calculate_market_price(p, spot=cross_intdn_spot) * asset.qty
                 ctx.mc_spread += asset.market_value * mc_factor_spread
 
             # --- (3.2) collect liability mc input ---

@@ -7,12 +7,11 @@ from typing import Self
 
 from vates._core import ProjModelEngine, time_synchronized
 from vates.finmath import convert_interest_rates, solve_ytm, solve_z_spread
-from vates.alm.econs import Currency, YieldCurve, Spread, DefaultRisk, DefaultRiskParams
+from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
 from vates.alm.assets.bond_fixed import BondFixed
 from vates.alm.assets._bond_fixed_component import (
     BondFixedParameters, BondFixedCashFlow, BondFixedCashFlowGenerator, BondFixedPricer
 )
-from vates.alm.assets._utils import make_risk_adjusted_rates
 
 
 _MISSING: object = object()
@@ -37,8 +36,7 @@ class BondFixedBuilder:
         maturity_date: pd.Period,
         coupon_freq: int,
         face_value: float,
-        rf_curve: YieldCurve,
-        spread: Spread | None,
+        yield_curve: YieldCurve,
         default_risk: DefaultRisk | None,
         is_profile: bool,
         entry_date: pd.Period | None = None,
@@ -62,8 +60,6 @@ class BondFixedBuilder:
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
             currency (Currency): Currency.
             qty (float): Number of units.
-            rf_curve (YieldCurve): Risk-free yield curve
-            spread (Spread | None): Spread.
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             issue_date (pd.Period): Issue date of the bond.
             maturity_date (pd.Period): Maturity date of the bond.
@@ -72,9 +68,10 @@ class BondFixedBuilder:
             fixed_cash_flow (BondFixedCashFlow | dict[str, np.ndarray] | None): Fixed cash flow of the bond.
             coupon_rate (float | None): Coupon rate.
             mv_price (float | None): Market value price (dirty value).
-            extra_spread (float): Extra (or residual) spread applied on top of rates based on the risk-free curve and
-                `Spread` assumption. It may be specified for profile bonds (usually 0), calibrated to the observed
-                market price for existing bonds, or set to 0 for risk-neutral valuation.
+            yield_curve (YieldCurve): Yield curve.
+            extra_spread (float): Extra (or residual) spread applied on top of the yield curve. It may be specified for
+                profile bonds (usually 0), calibrated to the observed market price for existing bonds, or set to 0 for
+                risk-neutral valuation.
             abv_price (float | None): Amortized book value price (dirty value).
             amortization_rate (float | None): Amortization rate.
         """
@@ -96,8 +93,7 @@ class BondFixedBuilder:
         else:
             raise TypeError(f"Invalid type of 'fixed_cash_flow', expected ('BondFixedCashFlow', 'dict').")
 
-        self.rf_curve: YieldCurve = rf_curve
-        self.spread: Spread | None = spread
+        self.yield_curve: YieldCurve = yield_curve
         self.default_risk: DefaultRisk | DefaultRiskParams | None = default_risk
         self.is_profile: bool = is_profile
         self.entry_date: pd.Period | None = entry_date
@@ -140,22 +136,14 @@ class BondFixedBuilder:
             params = self._params
         return BondFixedPricer(cash_flow_generator=self._make_cash_flow_gen(params=params))
 
-    @property
-    def _rf_spot_rates(self) -> np.ndarray:
-        return self.rf_curve.spot_rates
-
-    def _make_ra_spot_rates(self, spread: Spread | object = _MISSING, plus: float | object = _MISSING) -> np.ndarray:
-        if spread is _MISSING:
-            spread = self.spread
+    def _make_spot_rates(self, plus: float | object = _MISSING) -> np.ndarray:
         if plus is _MISSING:
             plus = self.extra_spread
         if plus is None:
             raise ValueError(f'{self.asset_id}: `extra_spread` not specified.')
-        if spread:
-            return make_risk_adjusted_rates(rf_rates=self._rf_spot_rates, proportional_spread=spread.proportional,
-                                            additive_spread=spread.additive + plus)
-        else:
-            return self._rf_spot_rates + plus
+        if math.isclose(plus, 0.0):
+            return self.yield_curve.spot_rates
+        return self.yield_curve.spot_rates + plus
 
     def derive_coupon_rate(self) -> Self:
         """
@@ -169,10 +157,10 @@ class BondFixedBuilder:
             self.extra_spread = 0.0
             warnings.warn(f'{self.asset_id}: `extra_spread` not specified, set to 0.')
 
-        spots = self._make_ra_spot_rates()
+        spot = self._make_spot_rates()
         n_months = (self.maturity_date - self.issue_date).n
         par_yield = convert_interest_rates(
-            spots, interval_unit="M", from_kind="spot", to_kind="par", coupon_frequency=self.coupon_freq)[n_months]
+            spot, interval_unit="M", from_kind="spot", to_kind="par", coupon_frequency=self.coupon_freq)[n_months]
         self.coupon_rate = float(par_yield)
 
         return self
@@ -200,7 +188,7 @@ class BondFixedBuilder:
         self.extra_spread = solve_z_spread(
             target_pv=self.mv_price,
             cash_flows=self._make_cash_flow(),
-            spots=self._make_ra_spot_rates(plus=0.0)
+            spot=self._make_spot_rates(plus=0.0)
         )
         return self
 
@@ -209,7 +197,7 @@ class BondFixedBuilder:
         Calculate the market price using the current spread assumptions.
         """
         pricer = self._make_pricer()
-        self.mv_price = pricer.calculate_market_price(self.period, spots=self._make_ra_spot_rates())
+        self.mv_price = pricer.calculate_market_price(self.period, spot=self._make_spot_rates())
         return self
 
     def risk_neutralize(self) -> Self:
@@ -220,7 +208,7 @@ class BondFixedBuilder:
             raise ValueError('mv_price need to be set first.')
         self.extra_spread = 0.0
         pricer = self._make_pricer()
-        calc_price = pricer.calculate_market_price(self.period, spots=self._make_ra_spot_rates())
+        calc_price = pricer.calculate_market_price(self.period, spot=self._make_spot_rates())
         scale = self.mv_price / calc_price
         self.face_value *= scale  # scale face_value that makes mv_price
         if self.fixed_cash_flow is not None:
@@ -246,10 +234,10 @@ class BondFixedBuilder:
             raise ValueError('mv_price need to be set first.')
         pricer = self._make_pricer()
         comprehensive_spread = solve_z_spread(target_pv=self.mv_price, cash_flows=self._make_cash_flow(),
-                                              spots=self._make_ra_spot_rates(spread=None, plus=0.0))
+                                              spot=self._make_spot_rates(plus=0.0))
         net_spread = comprehensive_spread - credit_spread
         pv_cf = pricer.calculate_market_price(valn_date=self.period,
-                                              spots=self._make_ra_spot_rates(spread=None, plus=net_spread))
+                                              spot=self._make_spot_rates(plus=net_spread))
         mpd = 1 - self.mv_price / pv_cf  # makes (1 - mpd) * `pv_cf` @ `disc w/o credit` = mv
         self.default_risk = DefaultRiskParams(default_risk_id=self.asset_id, marginal_prob_of_default=mpd,
                                               loss_given_default=1.0, pd_affects_decrement=False)
@@ -294,8 +282,8 @@ class BondFixedBuilder:
         # Validate required data
         if math.isnan(self.coupon_rate): raise ValueError("coupon_rate is not yet set.")
         if math.isnan(self.mv_price): raise ValueError("mv_price is not yet set.")
-        if math.isnan(self.extra_spread): raise ValueError("extra_spread is not yet set.")
         if math.isnan(self.abv_price): raise ValueError("abv_price is not yet set.")
+        if math.isnan(self.extra_spread): self.calibrate_extra_spread()
         if math.isnan(self.amort_rate): self.calculate_amortization_rate()
 
         # Validate initial price
@@ -326,8 +314,7 @@ class BondFixedBuilder:
             extra_spread=self.extra_spread,
             abv_price=self.abv_price,
             amortization_rate=self.amort_rate,
-            rf_curve=self.rf_curve,
-            spread=self.spread,
+            yield_curve=self.yield_curve,
             default_risk=self.default_risk,
             is_profile=self.is_profile,
             entry_date=self.entry_date,

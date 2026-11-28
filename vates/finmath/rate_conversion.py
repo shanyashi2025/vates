@@ -306,14 +306,14 @@ class InterestRateConvertor:
         raise ValueError(f"Invalid from '{from_kind}' to '{to_kind}' combination.")
 
 
-def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spots: npt.NDArray[np.float64]) -> float:
+def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spot: npt.NDArray[np.float64]) -> float:
     """
     Solve z-spread using the Newton-Raphson method.
 
     Args:
         target_pv (float): Target present value.
         cash_flows (npt.NDArray[np.float64]): Array of cash flows, `0, 1, ..., n-1` represents month `1, 2, ..., n`
-        spots (npt.NDArray[np.float64]): Array of spot rates, `1, 2, ..., n` represents month `1, 2, ..., n`
+        spot (npt.NDArray[np.float64]): Array of spot rates, `1, 2, ..., n` represents month `1, 2, ..., n`
 
     Returns:
         float: Solved z-spread.
@@ -328,13 +328,13 @@ def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spo
     if abs(target_pv) < tolerance:
         raise ValueError("Target present value cannot be zero")
 
-    min_spot_val = spots.min()
+    min_spot_val = spot.min()
     n_months = len(cash_flows)
     z = 0.0  # initial guess
 
     for _ in range(max_iterations):  # max iterations
-        spots_plus_z = spots + z
-        discount = InterestRateConvertor.spot_to_discount(spots_plus_z, interval_unit="M")
+        spot_plus_z = spot + z
+        discount = InterestRateConvertor.spot_to_discount(spot_plus_z, interval_unit="M")
         pv = np.dot(cash_flows, discount[1: n_months + 1])
 
         if abs(pv / target_pv - 1) < tolerance:
@@ -345,7 +345,7 @@ def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spo
             delta = epsilon
         else:
             delta = max(-epsilon, tolerance - 1 - min_spot_val - z)  # ensure (1 + min_spot_val + z + delta) > 0
-        discount = InterestRateConvertor.spot_to_discount(spots_plus_z + delta, interval_unit="M")
+        discount = InterestRateConvertor.spot_to_discount(spot_plus_z + delta, interval_unit="M")
         pv_delta = np.dot(cash_flows, discount[1: n_months + 1])
         derivative = (pv_delta - pv) / delta
 

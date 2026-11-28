@@ -62,7 +62,7 @@ def fund_projection(model: ProjModelEngine, esg_params: dict, esg_filename: str,
         for fund in model.fund_master.funds:
             fund_id = fund.fund_id
             existing_assets = AssetMaster.existing_from_df(
-                assets_df_dict, model_engine=model, econs=model.econ_master, fund_id=fund_id
+                assets_df_dict, model_engine=model, econ_master=model.econ_master, fund_id=fund_id
             ).all
             fund.add_asset(existing_assets)
             if fund is not model.fund_master.sh_fund:

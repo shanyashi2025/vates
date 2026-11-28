@@ -32,7 +32,7 @@ class EquityOptionBuilder:
         strike_price: float,
         equity_index: EquityIndex,
         index_return_kind: Literal["total", "price"],
-        rf_curve: YieldCurve,
+        risk_free_yield_curve: YieldCurve,
         entry_date: pd.Period | None = None,
         attr_aliases: Mapping[str, str] | None = None,
         price: float  = float("nan"),
@@ -59,7 +59,7 @@ class EquityOptionBuilder:
             equity_index (EquityIndex): Associated equity index.
             index_return_kind (Literal["total", "price"]): Return series used to update the underlying stock price:
                 "total" (total return) or "price" (price return).
-            rf_curve (YieldCurve): Risk-free curve.
+            risk_free_yield_curve (YieldCurve): Risk-free curve.
             volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
             q (float): Continuous annual dividend yield, defaults to 0.0.
         """
@@ -76,7 +76,7 @@ class EquityOptionBuilder:
         self.strike_price: float = strike_price
         self.equity_index: EquityIndex = equity_index
         self.index_return_kind: Literal["total", "price"] = index_return_kind
-        self.rf_curve: YieldCurve = rf_curve
+        self.rf_curve: YieldCurve = risk_free_yield_curve
         self.q: float = q
         if self.os_term_m <= 0: raise ValueError(f'Equity option {self.asset_id} has already expired, can not be built.')
 
@@ -153,7 +153,7 @@ class EquityOptionBuilder:
             strike_price=self.strike_price,
             equity_index=self.equity_index,
             index_return_kind=self.index_return_kind,
-            rf_curve=self.rf_curve,
+            risk_free_yield_curve=self.rf_curve,
             volatility=self.volatility,
             q=self.q,
             **self.extra_kwargs

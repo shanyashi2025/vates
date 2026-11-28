@@ -6,7 +6,7 @@ from typing import Any, Callable, Self
 
 from vates import ProjModelEngine
 from vates._core import time_synchronized
-from vates.alm import YieldCurve, Spread, DefaultRisk, EquityIndex, Currency
+from vates.alm.econs import YieldCurve, Spread, DefaultRisk, EquityIndex, Currency, make_risk_adjusted_rates
 from vates.finmath import interpolate_interest_rates
 from vates.utils import KeyedArray
 from .utils import parse_int_list_from_str
@@ -81,7 +81,7 @@ class EconMaster:
     def __init__(
         self,
         *,
-        yield_curves: list[EconContext[YieldCurve]] | None = None,
+        base_yield_curves: list[EconContext[YieldCurve]] | None = None,
         spreads: list[EconContext[Spread]] | None = None,
         default_risks: list[EconContext[DefaultRisk]] | None = None,
         equity_indices: list[EconContext[EquityIndex]] | None = None,
@@ -90,7 +90,7 @@ class EconMaster:
         model_engine: ProjModelEngine | None = None,
         esg_step_map: dict | Callable | None = None,
     ) -> None:
-        self.yield_curves: list[EconContext[YieldCurve]] = yield_curves or []
+        self.base_yield_curves: list[EconContext[YieldCurve]] = base_yield_curves or []
         self.spreads: list[EconContext[Spread]] = spreads or []
         self.default_risks: list[EconContext[DefaultRisk]] = default_risks or []
         self.equity_indices: list[EconContext[EquityIndex]] = equity_indices or []
@@ -98,6 +98,58 @@ class EconMaster:
         self.econ_asm_df: pd.DataFrame | None = econ_asm_df
         self.econ_asm: dict[str, float] = {}
         self.esg_step_map: dict | Callable | None = esg_step_map  # take one argument of `period`
+        self.risk_adj_curves: dict[tuple[str, str | None], YieldCurve] = {}
+
+    def get_base_yield_curve(self, key: str) -> YieldCurve:
+        for x in self.base_yield_curves:
+            obj = x.econ_obj
+            if obj.curve_id == key:
+                return obj
+        raise ValueError(f"No yield curve: '{key}'")
+
+    def get_spread(self, key: str) -> Spread | None:
+        for x in self.spreads:
+            obj = x.econ_obj
+            if obj.spread_id == key:
+                return obj
+        return None
+
+    def get_risk_adj_curve(self, key: tuple[str, str | None]) -> YieldCurve:
+        obj = self.risk_adj_curves.get(key)
+        if obj is not None:
+            return obj
+        rf_curve_id, spread_id = key
+        rf_curve = self.get_base_yield_curve(rf_curve_id)
+        spread = None if spread_id is None else self.get_spread(spread_id)
+        if spread is None:
+            obj = rf_curve
+        else:
+            obj = YieldCurve(curve_id=f"{rf_curve_id}:{spread_id}")
+        self.risk_adj_curves[key] = obj
+        if self.period is not None:
+            self.update_risk_adj_curves(obj, rf_curve, spread, self._get_esg_date_col(self.period, 1))
+        return obj
+
+    def get_default_risk(self, key: str) -> DefaultRisk | None:
+        for x in self.default_risks:
+            obj = x.econ_obj
+            if obj.default_risk_id == key:
+                return obj
+        return None
+
+    def get_equity_index(self, key: str) -> EquityIndex:
+        for x in self.equity_indices:
+            obj = x.econ_obj
+            if obj.index_id == key:
+                return obj
+        raise ValueError(f"No equity index: '{key}'.")
+
+    def get_currency(self, key: str) -> Currency | None:
+        for x in self.currencies:
+            obj = x.econ_obj
+            if obj.currency_id == key:
+                return obj
+        return None
 
     def update(self) -> None:
         period = self.period
@@ -110,7 +162,7 @@ class EconMaster:
         else:
             raise TypeError(f"Invalid {type(period)=}, expected 'dict' or 'callable'.")
         date_col = self._get_esg_date_col(period, esg_step)
-        for ctx in self.yield_curves:
+        for ctx in self.base_yield_curves:
             self.update_yield_curve(ctx, date_col)
         for ctx in self.spreads:
             self.update_spread(ctx, date_col)
@@ -120,6 +172,11 @@ class EconMaster:
             self.update_equity_index(ctx, date_col, esg_step)
         for ctx in self.currencies:
             self.update_currency(ctx, date_col)
+        for key, curve in self.risk_adj_curves.items():
+            rf_curve_id, spread_id = key
+            rf_curve = self.get_base_yield_curve(rf_curve_id)
+            spread = None if spread_id is None else self.get_spread(spread_id)
+            self.update_risk_adj_curves(curve, rf_curve, spread, date_col)
         self.update_econ_asm(date_col)
 
     @staticmethod
@@ -134,7 +191,7 @@ class EconMaster:
             return None
 
     @staticmethod
-    def update_yield_curve(ctx: EconContext, date_col: str | None) -> None:
+    def update_yield_curve(ctx: EconContext[YieldCurve], date_col: str | None) -> None:
         """
         Update risk-free yield curve with ESG data.
 
@@ -210,6 +267,21 @@ class EconMaster:
             additive=np.full(shape=13, fill_value=spread_add),
             proportional=np.full(shape=13, fill_value=spread_propn),
         )
+
+    @staticmethod
+    def update_risk_adj_curves(curve: YieldCurve, rf_curve: YieldCurve, spread: Spread | None, date_col: str | None
+                               ) -> None:
+        if curve is rf_curve:
+            return
+        if date_col is None:
+            curve.update()
+            return
+
+        curve.update(kind="spot",
+                     value=rf_curve.spot_rates if spread is None else
+                     make_risk_adjusted_rates(rf_rates=rf_curve.spot_rates,
+                                              proportional_spread=spread.proportional,
+                                              additive_spread=spread.additive))
 
     @staticmethod
     def update_default_risk(ctx: EconContext[DefaultRisk], date_col: str | None) -> None:
@@ -312,7 +384,7 @@ class EconMaster:
             econ_asm = {}
 
         # update short rate
-        for curve_ctx in self.yield_curves:
+        for curve_ctx in self.base_yield_curves:
             curve_obj = curve_ctx.econ_obj
             curve_id = curve_obj.curve_id
             short_rate_id = f'{curve_id}:short_rate'
@@ -377,7 +449,7 @@ class EconMaster:
             variable_spec={}
         )
         obj = cls(
-            yield_curves=yield_curves,
+            base_yield_curves=yield_curves,
             spreads=spreads,
             default_risks=default_risks,
             equity_indices=equity_indices,

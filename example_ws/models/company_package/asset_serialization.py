@@ -118,7 +118,7 @@ class BondRecord:
     face_value: float
     mv_price_dirty: float
     abv_price_dirty: float
-    rf_curve_id: str
+    base_yield_curve_id: str
     spread_id: str
     default_risk_id: str
     entry_date: pd.Period
@@ -145,14 +145,12 @@ class BondRecord:
         ls = []
         for obj in objs:
             params = getattr(obj, '_params')
-            spread = getattr(obj, '_spread', None)
-            default_risk = getattr(obj, '_default_risk', None)
             rec = cls(
                 valuation_date=obj.period,
                 asset_id=obj.asset_id,
                 is_profile=obj.is_profile,
                 qty=obj.qty,
-                currency_id='none' if obj.currency is None else obj.currency.currency_id,
+                currency_id=getattr(obj, "currency_id"),
                 fund_id=getattr(obj, "fund_id"),
                 allocation_group=getattr(obj, "allocation_group"),
                 ifrs_classification=getattr(obj, 'ifrs_classification'),
@@ -167,11 +165,11 @@ class BondRecord:
                 extra_spread=obj.extra_spread,
                 abv_price_dirty=obj.abv_price,
                 amortization_rate=obj.amortization_rate,
-                spread_id='none' if spread is None else spread.spread_id,
-                default_risk_id='none' if default_risk is None else default_risk.default_risk_id,
+                default_risk_id=getattr(obj, 'default_risk_id'),
                 entry_date=obj.entry_date,
                 coupon_rate=params.coupon_rate,
-                rf_curve_id=getattr(obj, '_rf_curve').curve_id,
+                base_yield_curve_id=getattr(obj, 'base_yield_curve_id'),
+                spread_id=getattr(obj, 'spread_id'),
                 credit_spread=getattr(obj, 'credit_spread'),
             )
             ls.append(rec)

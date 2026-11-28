@@ -70,9 +70,9 @@ class YieldCurve:
             else:
                 raise ValueError(f"Invalid {kind=}, expected: ('spot', 'forward', 'discount').")
 
-        spots = self._curve.spotac
-        n = len(spots)
-        self.tdv_spot_rates[self.time] = np.array([0.0 if i >= n else spots[i] for i in self._output_terms])
+        spot = self._curve.spotac
+        n = len(spot)
+        self.tdv_spot_rates[self.time] = np.array([0.0 if i >= n else spot[i] for i in self._output_terms])
 
         self._last_update = self.time
 

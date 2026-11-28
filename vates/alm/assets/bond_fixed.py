@@ -1,6 +1,4 @@
 import math
-import numpy as np
-import numpy.typing as npt
 import pandas as pd
 from collections.abc import Mapping
 from typing import Literal, Self
@@ -8,7 +6,7 @@ from typing import Literal, Self
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import transition, maybe_raise_on_compare
-from vates.alm.econs import Currency, YieldCurve, Spread, DefaultRisk, DefaultRiskParams
+from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
 from vates.alm.assets._bond_fixed_component import (
     BondFixedParameters,
@@ -17,7 +15,6 @@ from vates.alm.assets._bond_fixed_component import (
     BondFixedPricer,
     BondFixedRiskCalculator,
 )
-from vates.alm.assets._utils import make_risk_adjusted_rates
 
 
 class BondFixed(BaseAsset):
@@ -27,24 +24,21 @@ class BondFixed(BaseAsset):
     Attributes:
         _params (BondFixedParameters): Bond parameters.
         _mv_price_dirty (float): Market value price (dirty).
-        _extra_spread (float): Residual spread applied on top of rates based on the risk-free curve and `Spread`
-            assumption.
+        _extra_spread (float): Extra (or residual) spread applied on top of the yield curve.
         _abv_price_dirty (float): Amortized book value price (dirty).
         _amort_rate (float): Amortization rate.
-        _rf_curve (YieldCurve): Risk-free yield curve.
-        _spread (Spread | None): Spread.
+        _yield_curve (YieldCurve): Yield curve.
         _default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
         cash_flow_gen (BondFixedCashFlowGenerator): Cash flow generator.
         pricer (BondFixedPricer): Bond pricer.
         risk_calc (BondFixedRiskCalculator): Risk calculator.
     """
-    __slots__ = ('_qty', '_params', '_mv_price_dirty', '_extra_spread', '_abv_price_dirty', '_amort_rate', '_rf_curve',
-                 '_spread', '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest'
+    __slots__ = ('_qty', '_params', '_mv_price_dirty', '_abv_price_dirty', '_amort_rate', '_yield_curve', '_extra_spread',
+                 '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest'
                  '_purchase_amount', '_sale_proceeds', 'cash_flow_gen', 'pricer', 'risk_calc', '_n_clone',
                  'tdv_qty_default', 'tdv_qty_maturity', 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_extra_spread',
                  'tdv_coupon', 'tdv_principal', 'tdv_recovery', 'tdv_credit_loss', 'tdv_interest', 'tdv_mv_price', 'tdv_abv_price',
-                 'tdv_mv_bd', 'tdv_abv_bd', 'tdv_mv_ad', 'tdv_abv_ad', 'tdv_purchase_amount',
-                 'tdv_sale_proceeds',)
+                 'tdv_mv_bd', 'tdv_abv_bd', 'tdv_mv_ad', 'tdv_abv_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     
     def __init__(
@@ -56,10 +50,10 @@ class BondFixed(BaseAsset):
         coupon_freq: int,
         face_value: float,
         mv_price: float,
-        extra_spread: float = 0.0,
         abv_price: float,
         amortization_rate: float,
-        rf_curve: YieldCurve,
+        yield_curve: YieldCurve,
+        extra_spread: float = 0.0,
         attr_aliases: Mapping[str, str] | None = None,
         model_engine: ProjModelEngine | None = None,
         asset_id: str = "",
@@ -67,7 +61,6 @@ class BondFixed(BaseAsset):
         qty: float = 1.0,
         currency: Currency | None = None,
         fixed_cash_flow: BondFixedCashFlow | None = None,
-        spread: Spread | None = None,
         default_risk: DefaultRisk | DefaultRiskParams | None = None,
         entry_date: pd.Period | None = None,
         require_validation: bool = GLOBAL_CHECK_MODE != CheckMode.BYPASS,
@@ -89,13 +82,10 @@ class BondFixed(BaseAsset):
             face_value (float): Face value of the bond.
             fixed_cash_flow (BondFixedCashFlow | None): Fixed cash flow of the bond.
             mv_price (float): Market value price (dirty value).
-            extra_spread (float): Extra (or residual) spread applied on top of rates based on the risk-free curve and
-                `Spread` assumption. It may be specified for profile bonds (usually 0), calibrated to the observed
-                market price for existing bonds, or set to 0 for risk-neutral valuation.
             abv_price (float): Amortized book value price (dirty value).
             amortization_rate (float): Amortization rate.
-            rf_curve (YieldCurve): Risk-free yield curve.
-            spread (Spread | None): Spread.
+            yield_curve (YieldCurve): Yield curve.
+            extra_spread (float): Extra spread applied on top of the yield curve.
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             require_validation (bool): True to perform initial validation.
@@ -114,8 +104,7 @@ class BondFixed(BaseAsset):
         self._extra_spread: float = extra_spread
         self._abv_price_dirty: float = abv_price
         self._amort_rate: float = amortization_rate
-        self._rf_curve: YieldCurve = rf_curve
-        self._spread: Spread | None = spread
+        self._yield_curve: YieldCurve = yield_curve
         self._default_risk: DefaultRisk | DefaultRiskParams | None = default_risk
         self._cash_flow: float = 0.0
         self._coupon: float = 0.0
@@ -139,7 +128,7 @@ class BondFixed(BaseAsset):
                        f"mv_price={self._mv_price_dirty:.4f}")
 
         if require_validation:
-            calc_price = self.pricer.calculate_market_price(self.period, self.ra_spots)
+            calc_price = self._calculate_market_price()
             if not math.isclose(self._mv_price_dirty, calc_price, rel_tol=1e-6, abs_tol=1e-8):
                 raise ValueError(f"Bond {asset_id} mv_price {self._mv_price_dirty:.4f} != calculated {calc_price:.4f}.")
             calc_price = self.pricer.get_amortized_price(self.period)
@@ -212,24 +201,6 @@ class BondFixed(BaseAsset):
         return self._amort_rate
 
     @property
-    def ra_spots(self) -> npt.NDArray[np.float64]:
-        """
-        Get risk-adjusted spot rates for the bond.
-
-        Returns:
-            npt.NDArray[np.float64]: Risk-adjusted spot rates.
-        """
-        rf_spots = self._rf_curve.spot_rates
-
-        if rf_spots is None:
-            raise ValueError("rf_curve.spot_rates is None. Yield curve must be initialized.")
-        if self._spread:
-            return make_risk_adjusted_rates(rf_rates=rf_spots, proportional_spread=self._spread.proportional,
-                                            additive_spread=self._spread.additive + self._extra_spread)
-        else:
-            return rf_spots + self._extra_spread
-
-    @property
     def os_term_m(self) -> int | None:
         if self._params.issue_date <= self.period <= self._params.maturity_date:
             return (self._params.maturity_date - self.period).n  # gives: n, n-1, ..., 1, 0 during lifespan
@@ -240,6 +211,11 @@ class BondFixed(BaseAsset):
         return (self._params.issue_date <= self.period < self._params.maturity_date) if at == "eop" else (
                 self._params.issue_date < self.period <= self._params.maturity_date)
 
+    def _calculate_mv_price(self) -> float:
+        if math.isclose(self.extra_spread, 0.0):
+            return self.pricer.calculate_market_price(self.period, discount=self._yield_curve.discount_factors)
+        return self.pricer.calculate_market_price(self.period, spot=self._yield_curve.spot_rates + self._extra_spread)
+
     def calculate_risk_metrics(self, eff_dur_delta: float = 0.001):
         """
         Calculate all risk metrics for the bond.
@@ -247,9 +223,12 @@ class BondFixed(BaseAsset):
         Args:
             eff_dur_delta (float): Delta yield curve for effective duration calculation.
         """
+        if math.isclose(self.extra_spread, 0.0):
+            spot = self._yield_curve.spot_rates
+        else:
+            spot = self._yield_curve.spot_rates + self._extra_spread
         return self.risk_calc.calculate_all_risk_metrics(
-            valn_date=self.period, market_price=self._mv_price_dirty, spots=self.ra_spots, eff_dur_delta=eff_dur_delta
-        )
+            valn_date=self.period, market_price=self._mv_price_dirty, spot=spot, eff_dur_delta=eff_dur_delta)
 
     def _on_time_change(self) -> None:
         self._cash_flow = 0.0
@@ -343,7 +322,7 @@ class BondFixed(BaseAsset):
         self._qty = qty
         self._cash_flow = self._coupon + self._principal + self._recovery
         self._abv_price_dirty = abv_price
-        self._mv_price_dirty = self.pricer.calculate_market_price(p, self.ra_spots)
+        self._mv_price_dirty = self._calculate_mv_price()
 
         # Update arrays
         self.tdv_extra_spread[t] = self._extra_spread
@@ -456,14 +435,13 @@ class BondFixed(BaseAsset):
             extra_spread=self._extra_spread,
             abv_price=self._abv_price_dirty,
             amortization_rate=self._amort_rate,
-            rf_curve=self._rf_curve,
+            yield_curve=self._yield_curve,
             attr_aliases=self._attr_aliases,
             model_engine=self._model_ref(),
             asset_id=new_asset_id,
             is_profile=False,
             currency=self._currency,
             fixed_cash_flow=self.cash_flow_gen.fixed_cash_flow,
-            spread=self._spread,
             default_risk=self._default_risk,
             entry_date=self.period,
         )

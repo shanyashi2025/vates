@@ -43,7 +43,7 @@ class EquityOption(BaseAsset):
         strike_price: float,
         equity_index: EquityIndex,
         index_return_kind: Literal["total", "price"],
-        rf_curve: YieldCurve,
+        risk_free_yield_curve: YieldCurve,
         volatility: float = float("nan"),
         q: float = 0.0,
         model_engine: ProjModelEngine | None = None,
@@ -72,7 +72,7 @@ class EquityOption(BaseAsset):
             equity_index (EquityIndex): Associated equity index.
             index_return_kind (Literal["total", "price"]): Return series used to update the underlying stock price:
                 "total" (total return) or "price" (price return).
-            rf_curve (YieldCurve): Risk-free curve.
+            risk_free_yield_curve (YieldCurve): Risk-free curve.
             volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
             q (float): Continuous annual dividend yield, defaults to 0.0.
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
@@ -89,7 +89,7 @@ class EquityOption(BaseAsset):
         self._strike_price: float = strike_price
         self._equity_index: EquityIndex = equity_index
         self._index_return_kind: Literal["total", "price"] = index_return_kind
-        self._rf_curve: YieldCurve = rf_curve
+        self._rf_curve: YieldCurve = risk_free_yield_curve
         self._volatility: float = volatility
         self._q: float = q
         self._cash_flow: float = 0.0
@@ -277,7 +277,7 @@ class EquityOption(BaseAsset):
             strike_price=self._strike_price,
             equity_index=self._equity_index,
             index_return_kind=self._index_return_kind,
-            rf_curve=self._rf_curve,
+            risk_free_yield_curve=self._rf_curve,
             volatility=self._volatility,
             model_engine=self._model_ref(),
             asset_id=new_asset_id,

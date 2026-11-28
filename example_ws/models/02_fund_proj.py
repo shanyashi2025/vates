@@ -65,7 +65,7 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
             for fund in fund_master.funds:
                 fund_id = fund.fund_id
                 existing_assets = AssetMaster.existing_from_df(
-                    assets_df_dict, model_engine=m, econs=econ_master, fund_id=fund_id
+                    assets_df_dict, model_engine=m, econ_master=econ_master, fund_id=fund_id
                 ).all
                 fund.add_asset(existing_assets)
                 if fund is not fund_master.sh_fund:

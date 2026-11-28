@@ -62,7 +62,7 @@ def asset_model(start_year: int, start_month: int, end_year: int, scenario: str,
     def assets_projection(m: ProjModelEngine):
         econ_master.update()
         if m.time == 0:
-            assets[:] = AssetMaster.existing_from_df(assets_df_dict, model_engine=m, econs=econ_master).all
+            assets[:] = AssetMaster.existing_from_df(assets_df_dict, model_engine=m, econ_master=econ_master).all
         else:
             for asset in assets:
                 if isinstance(asset, Cash):

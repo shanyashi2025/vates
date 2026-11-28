@@ -207,22 +207,32 @@ class BondFixedPricer:
         self._amortized_prices: np.ndarray | None = None
         self._amortized_interests: np.ndarray | None = None
 
-    def calculate_market_price(self, valn_date: pd.Period, spots: npt.NDArray[np.float64]) -> float:
+    def calculate_market_price(self, valn_date: pd.Period, *, spot: npt.NDArray[np.float64] | None = None,
+                               discount: npt.NDArray[np.float64] | None = None) -> float:
         """
         Calculate market price using risk-adjusted spot rates.
 
         Args:
             valn_date (pd.Period): Valuation date.
-            spots (npt.NDArray[np.float64]): Spot rates.
+            spot (npt.NDArray[np.float64]): Spot rates.
+            discount (npt.NDArray[np.float64]): Discount rates.
 
         Returns:
             float: Market price.
+
+        Raises:
+            ValueError: Neither 'discount_factors' nor 'spot' are provided.
         """
         cash_flows = self.cash_flow_gen.get_future_cash_flows(valn_date)
         n = len(cash_flows)
         if n == 0:  # matured
             return 0.0
-        discount = convert_interest_rates(spots, interval_unit="M", from_kind="spot", to_kind="discount")
+        if discount is not None:
+            pass
+        elif spot is not None:
+            discount = convert_interest_rates(spot, interval_unit="M", from_kind="spot", to_kind="discount")
+        else:
+            raise ValueError(f"Neither 'discount_factors' nor 'spot' are provided.")
         return np.dot(cash_flows, discount[1:n + 1])
 
     def calculate_amortized_price(self, valn_date: pd.Period, amort_rate: float) -> float:
@@ -303,14 +313,14 @@ class BondFixedRiskCalculator:
         self._pricer = pricer
 
     def calculate_all_risk_metrics(self, *, valn_date: pd.Period, market_price: float,
-                                   spots: npt.NDArray[np.float64], eff_dur_delta: float = 0.001):
+                                   spot: npt.NDArray[np.float64], eff_dur_delta: float = 0.001):
         """
         Calculate all risk metrics for the bond.
 
         Args:
             valn_date (pd.Period): Valuation date.
             market_price (float): Market price of the bond.
-            spots (npt.NDArray[np.float64]): Spot rates for effective duration calculation.
+            spot (npt.NDArray[np.float64]): Spot rates for effective duration calculation.
             eff_dur_delta (float): Delta yiled curve for effective duration calculation.
         """
         ytm = self.calculate_yield_to_maturity(valn_date=valn_date, market_price=market_price)
@@ -318,7 +328,7 @@ class BondFixedRiskCalculator:
             valn_date=valn_date, ytm=ytm, market_price=market_price
         )
         eff_dur = self.calculate_effective_duration(
-            valn_date=valn_date, spots=spots, market_price=market_price, delta=eff_dur_delta
+            valn_date=valn_date, spot=spot, market_price=market_price, delta=eff_dur_delta
         )
 
         return {
@@ -397,23 +407,23 @@ class BondFixedRiskCalculator:
 
         return mac_duration, mod_duration, convexity
 
-    def calculate_effective_duration(self, *, valn_date: pd.Period, spots: npt.NDArray[np.float64],
+    def calculate_effective_duration(self, *, valn_date: pd.Period, spot: npt.NDArray[np.float64],
                                      market_price: float | None = None, delta: float = 0.001) -> float:
         """
         Calculate effective duration
 
         Args:
             valn_date (pd.Period): Valuation date.
-            spots (npt.NDArray[np.float64]): Spot rates.
+            spot (npt.NDArray[np.float64]): Spot rates.
             market_price (float|None): Market price for validation, if None skipped.
             delta (float): Delta yiled curve for effective duration calculation.
 
         Returns:
             float: Effective duration
         """
-        pv0 = self._pricer.calculate_market_price(valn_date, spots)
+        pv0 = self._pricer.calculate_market_price(valn_date, spot)
         if market_price and math.isclose(pv0, market_price, rel_tol=1e-6, abs_tol=1e-8):
             raise ValueError(f'Present value {pv0: .4f} != market price {market_price: .4f}')
-        pvu = self._pricer.calculate_market_price(valn_date, spots + delta)
-        pvd = self._pricer.calculate_market_price(valn_date, spots - delta)
+        pvu = self._pricer.calculate_market_price(valn_date, spot + delta)
+        pvd = self._pricer.calculate_market_price(valn_date, spot - delta)
         return (pvd - pvu) / (2 * delta * pv0)

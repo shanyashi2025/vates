@@ -4,8 +4,7 @@ from enum import Enum, unique
 from typing import NamedTuple, Self
 
 from vates import ProjModelEngine
-from vates.alm import (create_asset, BaseAsset, Cash, BondFixed, Equity, EquityOption, YieldCurve, Spread, DefaultRisk,
-                       EquityIndex, Currency)
+from vates.alm import create_asset, BaseAsset, Cash, BondFixed, Equity, EquityOption
 from .asset_serialization import CashRecord, BondRecord, EquityRecord
 from .econ_master import EconMaster
 
@@ -133,7 +132,7 @@ class AssetMaster:
         df_dict: dict[str, pd.DataFrame],
         *,
         model_engine: ProjModelEngine,
-        econs: EconMaster,
+        econ_master: EconMaster,
         fund_id: str | None = None
     ) -> Self:
         """
@@ -142,42 +141,28 @@ class AssetMaster:
         Args:
             model_engine: Model engine object.
             df_dict (dict[str, pd.DataFrame]): Dictionary of DataFrame containing asset data.
-            econs (EsgMaster): Economic variables.
+            econ_master (EconMaster): EconMaster object
             fund_id (str | None): Fund id to filter the df, or None.
 
         Returns:
             An AssetMaster object.
         """
-        currencies: list[Currency] = [item.econ_obj for item in econs.currencies]
-        equity_indices: list[EquityIndex] = [item.econ_obj for item in econs.equity_indices]
-        yield_curves: list[YieldCurve] = [item.econ_obj for item in econs.yield_curves]
-        spreads: list[Spread] = [item.econ_obj for item in econs.spreads]
-        default_risks: list[DefaultRisk] = [item.econ_obj for item in econs.default_risks]
-
         cash_ls = cls.build_assets_cash_from_df(
-            model_engine=model_engine, df=df_dict['assets_cash'].copy(), fund_id=fund_id,
-            currencies=currencies
-        )
+            model_engine=model_engine, df=df_dict['assets_cash'].copy(), fund_id=fund_id, econ_master=econ_master)
         if df_dict.get(name := 'assets_equity', None) is not None:
             equity_ls = cls.build_assets_equity_from_df(
-                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id,
-                currencies=currencies, equity_indices=equity_indices
-            )
+                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
         else:
             equity_ls = []
         if df_dict.get(name := 'assets_bond', None) is not None:
             fixed_bond_ls = cls.build_assets_fixed_bond_from_df(
-                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id,
-                provided_cash_flow_df= df_dict.get('bond_provided_cash_flow', None),
-                currencies=currencies, yield_curves=yield_curves, spreads=spreads, default_risks=default_risks,
-            )
+                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master,
+                provided_cash_flow_df= df_dict.get('bond_provided_cash_flow', None))
         else:
             fixed_bond_ls = []
         if df_dict.get(name := 'assets_equity_option', None) is not None:
             equity_option_ls = cls.build_assets_equity_option_from_df(
-                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id,
-                currencies=currencies, equity_indices=equity_indices, yield_curves=yield_curves
-            )
+                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
         else:
             equity_option_ls = []
 
@@ -189,7 +174,7 @@ class AssetMaster:
         df_dict: dict[str, pd.DataFrame],
         *,
         model_engine: ProjModelEngine,
-        econs: EconMaster,
+        econ_master: EconMaster,
         fund_id: str | None = None,
     ) -> Self:
         """
@@ -198,31 +183,22 @@ class AssetMaster:
         Args:
             model_engine: Model engine object.
             df_dict (dict[str, pd.DataFrame]): Dictionary of DataFrame containing asset data.
-            econs (EsgMaster): Economic variables.
+            econ_master (EconMaster): EconMaster object
             fund_id (str): Fund id to filter the df.
 
         Returns:
             dict[str, list[BaseAsset]]: Dictionary of list of asset objects.
         """
-        currencies = [item.econ_obj for item in econs.currencies]
-        equity_indices = [item.econ_obj for item in econs.equity_indices]
-        yield_curves = [item.econ_obj for item in econs.yield_curves]
-        spreads = [item.econ_obj for item in econs.spreads]
-        default_risks = [item.econ_obj for item in econs.default_risks]
 
         equity_ls = []
         fixed_bond_ls = []
 
         if df_dict.get(name := 'profile_equity', None) is not None:
             equity_ls = cls.build_profile_equity_from_df(
-                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id,
-                currencies=currencies, equity_indices=equity_indices
-            )
+                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
         if df_dict.get(name := 'profile_bond', None) is not None:
             fixed_bond_ls = cls.build_profile_fixed_bond_from_df(
-                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id,
-                currencies=currencies, yield_curves=yield_curves, spreads=spreads, default_risks=default_risks
-            )
+                model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
 
         return cls(fixed_bond_ls=fixed_bond_ls, equity_ls=equity_ls)
 
@@ -233,7 +209,7 @@ class AssetMaster:
         *,
         model_engine: ProjModelEngine,
         fund_id: str | None,
-        currencies: list['Currency'],
+        econ_master: EconMaster,
     ) -> list:
         """
         Build cash asset objects from a DataFrame and add them to a fund if provided.
@@ -242,7 +218,7 @@ class AssetMaster:
             model_engine: Model engine object.
             df (pd.DataFrame): DataFrame containing cash asset data.
             fund_id (str | None): Fund id to filter the df, or None.
-            currencies (list): List of Currency objects.
+            econ_master (EconMaster): EconMaster object
 
         Returns:
             list: List of Cash asset objects.
@@ -264,7 +240,7 @@ class AssetMaster:
             obj = create_asset(
                 "cash",
                 model_engine=model_engine,
-                currency=next((x for x in currencies if x.currency_id == rec.currency_id), None),
+                currency=econ_master.get_currency(rec.currency_id),
                 category=ASSET_CATEGORY_MAPPING["cash"],
                 attr_aliases=AssetReportItems.to_dict(
                     asset_cls="cash",
@@ -287,10 +263,7 @@ class AssetMaster:
         model_engine: ProjModelEngine,
         fund_id: str | None,
         provided_cash_flow_df: pd.DataFrame | None = None,
-        currencies: list['Currency'],
-        yield_curves: list['YieldCurve'],
-        spreads: list['Spread'],
-        default_risks: list['DefaultRisk'],
+        econ_master: EconMaster,
     ) -> list:
         """
         Build bond asset objects from a DataFrame and add them to a fund if provided.
@@ -300,10 +273,7 @@ class AssetMaster:
             df (pd.DataFrame): DataFrame containing bond asset data.
             fund_id (str | None): Fund id to filter the df, or None.
             provided_cash_flow_df (pd.DataFrame): DataFrame of provided cash flow.
-            currencies (list): List of Currency objects.
-            yield_curves (list): List of YieldCurve objects.
-            spreads (list): List of Spread objects.
-            default_risks (list): List of DefaultRisk objects.
+            econ_master (EconMaster): EconMaster object
 
         Returns:
             list: List of Bond asset objects.
@@ -347,10 +317,9 @@ class AssetMaster:
                 fixed_cash_flow=fixed_cash_flow,
                 abv_price=rec.abv_price_dirty,
                 mv_price=rec.mv_price_dirty,
-                currency=next((x for x in currencies if x.currency_id == rec.currency_id), None),
-                rf_curve=next((x for x in yield_curves if x.curve_id == rec.rf_curve_id), None),
-                spread=next((x for x in spreads if x.spread_id == rec.spread_id), None),
-                default_risk=next((x for x in default_risks if x.default_risk_id == rec.default_risk_id), None),
+                currency=econ_master.get_currency(rec.currency_id),
+                yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
+                default_risk=econ_master.get_default_risk(rec.default_risk_id),
                 category=ASSET_CATEGORY_MAPPING["fixed_bond"],
                 attr_aliases=AssetReportItems.to_dict(
                     asset_cls="fixed_bond",
@@ -400,10 +369,7 @@ class AssetMaster:
         *,
         model_engine: ProjModelEngine,
         fund_id: str | None,
-        currencies: list['Currency'],
-        yield_curves: list['YieldCurve'],
-        spreads: list['Spread'],
-        default_risks: list['DefaultRisk'],
+        econ_master: EconMaster,
     ) -> list:
         """
         Build a profile of bond assets for a fund from a DataFrame.
@@ -412,10 +378,7 @@ class AssetMaster:
             model_engine: Model object.
             df (pd.DataFrame): DataFrame containing bond profile data.
             fund_id (str): Fund id to filter the df.
-            currencies (list): List of Currency objects.
-            yield_curves (list): List of YieldCurve objects.
-            spreads (list): List of Spread objects.
-            default_risks (list): List of DefaultRisk objects.
+            econ_master (EconMaster): EconMaster object.
 
         Returns:
             list: List of Bond asset objects for the profile.
@@ -448,10 +411,9 @@ class AssetMaster:
                 build_pipeline=["coupon_rate"],
                 abv_price=rec.abv_price_dirty,
                 mv_price=rec.mv_price_dirty,
-                currency=next((x for x in currencies if x.currency_id == rec.currency_id), None),
-                rf_curve=next((x for x in yield_curves if x.curve_id == rec.rf_curve_id), None),
-                spread=next((x for x in spreads if x.spread_id == rec.spread_id), None),
-                default_risk=next((x for x in default_risks if x.default_risk_id == rec.default_risk_id), None),
+                currency=econ_master.get_currency(rec.currency_id),
+                yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
+                default_risk=econ_master.get_default_risk(rec.default_risk_id),
                 category=ASSET_CATEGORY_MAPPING["fixed_bond"],
                 attr_aliases=AssetReportItems.to_dict(
                     asset_cls="fixed_bond",
@@ -473,8 +435,7 @@ class AssetMaster:
         *,
         model_engine: ProjModelEngine,
         fund_id: str | None,
-        currencies: list['Currency'],
-        equity_indices: list['EquityIndex']
+        econ_master: EconMaster,
     ) -> list:
         """
         Build equity asset objects from a DataFrame and add them to a fund if provided.
@@ -483,8 +444,7 @@ class AssetMaster:
             model_engine: Model object.
             df (pd.DataFrame): DataFrame containing equity asset data.
             fund_id (str | None): Fund id to filter the df, or None.
-            currencies (list): List of Currency objects.
-            equity_indices (list): List of EquityIndex objects.
+            econ_master (EconMaster): EconMaster object.
 
         Returns:
             list: List of Equity asset objects.
@@ -507,8 +467,8 @@ class AssetMaster:
             obj = create_asset(
                 "equity",
                 model_engine=model_engine,
-                currency=next((x for x in currencies if x.currency_id == rec.currency_id), None),
-                equity_index=next((x for x in equity_indices if x.index_id == rec.equity_index_id), None),
+                currency=econ_master.get_currency(rec.currency_id),
+                equity_index=econ_master.get_equity_index(rec.equity_index_id),
                 category=ASSET_CATEGORY_MAPPING["equity"],
                 attr_aliases=AssetReportItems.to_dict(
                     asset_cls="equity",
@@ -530,8 +490,7 @@ class AssetMaster:
         *,
         model_engine: ProjModelEngine,
         fund_id: str | None,
-        currencies: list['Currency'],
-        equity_indices: list['EquityIndex']
+        econ_master: EconMaster,
     ) -> list:
         """
         Build a profile of equity assets for a fund from a DataFrame.
@@ -540,8 +499,7 @@ class AssetMaster:
             model_engine: Model object.
             df (pd.DataFrame): DataFrame containing equity asset data.
             fund_id (str): Fund id to filter the df.
-            currencies (list): List of Currency objects.
-            equity_indices (list): List of EquityIndex objects.
+            econ_master (EconMaster): EconMaster object.
 
         Returns:
             list: List of Equity asset objects for the profile.
@@ -565,8 +523,8 @@ class AssetMaster:
             obj = create_asset(
                 "equity",
                 model_engine=model_engine,
-                currency=next((x for x in currencies if x.currency_id == rec.currency_id), None),
-                equity_index=next((x for x in equity_indices if x.index_id == rec.equity_index_id), None),
+                currency=econ_master.get_currency(rec.currency_id),
+                equity_index=econ_master.get_equity_index(rec.equity_index_id),
                 category=ASSET_CATEGORY_MAPPING["equity"],
                 attr_aliases=AssetReportItems.to_dict(
                     asset_cls="equity",
@@ -588,9 +546,7 @@ class AssetMaster:
         *,
         model_engine: ProjModelEngine,
         fund_id: str | None,
-        currencies: list['Currency'],
-        equity_indices: list['EquityIndex'],
-        yield_curves: list['YieldCurve']
+        econ_master: EconMaster,
     ) -> list:
         """
         Build equity option asset objects from a DataFrame and add them to a fund if provided.
@@ -599,9 +555,7 @@ class AssetMaster:
             model_engine: Model engine object.
             df (pd.DataFrame): DataFrame containing equity asset data.
             fund_id (str | None): Fund id to filter the df, or None.
-            currencies (list): List of Currency objects.
-            equity_indices (list): List of EquityIndex objects.
-            yield_curves (list): List of YieldCurve objects.
+            econ_master (EconMaster): EconMaster object.
 
         Returns:
             list: List of EquityOption asset objects.
@@ -613,12 +567,6 @@ class AssetMaster:
             df = df.loc[(df["fund_id"] == fund_id)]
 
         for asset_id, row in df.iterrows():
-            currency_id = row["currency_id"]
-            currency = next((x for x in currencies if x.currency_id == currency_id), None)
-            equity_index_id = row["equity_index_id"]
-            equity_index = next((x for x in equity_indices if x.index_id == equity_index_id), None)
-            rf_curve_id = row["rf_curve_id"]
-            rf_curve = next((x for x in yield_curves if x.curve_id == rf_curve_id), None)
             ifrs_classification = row["ifrs_classification"]
             local_classification = row["local_classification"]
             stat_classification = row["stat_classification"]
@@ -639,16 +587,16 @@ class AssetMaster:
                     local_classification=local_classification,
                     stat_classification=stat_classification,
                 ),
-                currency=currency,
+                currency=econ_master.get_currency(row["currency_id"]),
                 call_put=row["call_put"],
                 exercise_date=pd.Period(row["exercise_date"], freq='M'),
                 qty=row["qty"],
                 price=row["price"],
                 stock_price=row["stock_price"],
                 strike_price=row["strike_price"],
-                equity_index=equity_index,
+                equity_index=econ_master.get_equity_index(row["equity_index_id"]),
                 index_return_kind=row["index_return_kind"],
-                rf_curve=rf_curve,
+                risk_free_yield_curve=econ_master.get_base_yield_curve(row["risk_free_yield_curve_id"]),
                 volatility=row["volatility"],
                 q=row["q"],
                 is_profile=False,
