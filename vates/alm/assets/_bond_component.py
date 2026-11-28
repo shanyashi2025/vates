@@ -108,9 +108,6 @@ class BondCashFlow:
     def total(self) -> npt.NDArray[np.float64]:
         return self.coupon + self.principal
 
-    def __mul__(self, other: float) -> 'BondCashFlow':
-        return BondCashFlow(coupon=self.coupon * other, principal=self.principal * other)
-
 
 class BondCashFlowGenerator:
     """

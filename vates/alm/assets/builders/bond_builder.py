@@ -207,7 +207,8 @@ class BondBuilder:
         scale = self.mv_price / calc_price
         self.face_value *= scale  # scale face_value that makes mv_price
         if self.bond_cash_flow is not None:
-            self.bond_cash_flow *= scale
+            self.bond_cash_flow = BondCashFlow(coupon=self.bond_cash_flow.coupon * scale,
+                                               principal=self.bond_cash_flow.principal * scale)
         return self
 
     def calibrate_prob_of_default(self, credit_spread: float) -> Self:
