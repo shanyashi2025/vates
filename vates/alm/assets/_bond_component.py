@@ -4,12 +4,13 @@ import pandas as pd
 import numpy.typing as npt
 import warnings
 from dataclasses import dataclass
+from typing import Self
 
 from vates.finmath import convert_interest_rates, solve_ytm
 
 
 @dataclass(frozen=True, slots=True)
-class BondFixedParameters:
+class BondParameters:
     """
     Data class to hold bond parameters.
 
@@ -59,9 +60,9 @@ class BondFixedParameters:
 
 
 @dataclass(frozen=True, slots=True)
-class BondFixedCashFlow:
+class BondCashFlow:
     """
-    Data class to hold bond cashflow.
+    Data class to hold bond cash flow.
 
     Attributes:
         coupon (np.ndarray): Coupon cash flows of the bond
@@ -75,16 +76,16 @@ class BondFixedCashFlow:
             raise ValueError(f"len(coupon): {len(self.coupon)} != len(principal): {len(self.coupon)}")
 
     @classmethod
-    def from_params(cls, params: BondFixedParameters) -> 'BondFixedCashFlow':
+    def from_params(cls, params: BondParameters) -> Self:
         """
-        Create BondFixedCashFlow from BondFixedParameters.
+        Create BondCashFlow from BondParameters.
 
         Args:
-            params (BondFixedParameters): Bond parameters
+            params (BondParameters): Bond parameters
 
         Returns:
-            BondFixedCashFlow: Fixed cash flow (coupon and principal) since issue,
-                array index `0, 1, ..., n-1` represents month `1, 2, ..., n`
+            BondCashFlow: Bond cash flow (coupon and principal), if used by `BondCashFlowGenerator`, array
+                index `0, 1, ..., n-1` must correspond to month `1, 2, ..., n`
         """
         n_months = params.lifespan_in_months
         face_value = params.face_value
@@ -101,46 +102,48 @@ class BondFixedCashFlow:
             amount = face_value * coupon_rate / coupon_freq
             interval = 12 // coupon_freq
             coupon[::-interval] = amount  # traverse the array backward
-        return BondFixedCashFlow(coupon=coupon, principal=principal)
+        return cls(coupon=coupon, principal=principal)
 
     @property
     def total(self) -> npt.NDArray[np.float64]:
         return self.coupon + self.principal
 
-    def __mul__(self, other: float) -> 'BondFixedCashFlow':
-        return BondFixedCashFlow(coupon=self.coupon * other, principal=self.principal * other)
+    def __mul__(self, other: float) -> 'BondCashFlow':
+        return BondCashFlow(coupon=self.coupon * other, principal=self.principal * other)
 
 
-class BondFixedCashFlowGenerator:
+class BondCashFlowGenerator:
     """
     Handles cash flow generation for bonds.
 
     Attributes:
-        params (BondFixedParameters): Bond parameters.
-        _cash_flow_since_issue (np.ndarray): Bond cash flows since issue,
-            array index `0, 1, ..., n-1` represents month `1, 2, ..., n`
+        params (BondParameters): Bond parameters.
+        _bond_cash_flow (np.ndarray): Bond cash flows since issue, array index `0, 1, ..., n-1` corresponds to
+            month `1, 2, ..., n`
+        _total_cash_flow (np.ndarray): Bond total cash flow since issue, array index `0, 1, ..., n-1` corresponds to
+            month `1, 2, ..., n`
     """
 
-    __slots__ = ('params', '_fixed_cash_flow', '_cash_flow_since_issue',)
+    __slots__ = ('params', '_bond_cash_flow', '_total_cash_flow',)
 
-    def __init__(self, bond_params: BondFixedParameters, fixed_cash_flows: BondFixedCashFlow | None = None):
+    def __init__(self, bond_params: BondParameters, bond_cash_flow: BondCashFlow | None = None):
         """
         Initialize the cash flow generator.
 
         Args:
-            bond_params (BondFixedParameters): Parameters of the bond.
-            fixed_cash_flows (BondFixedCashFlow): Fixed cash flows since issue; derived from `bond_params`
+            bond_params (BondParameters): Parameters of the bond.
+            bond_cash_flow (BondCashFlow): Cash flows since issue; derived from `bond_params`
                 if not provided (`None`); defaults to `None`.
         """
-        self.params: BondFixedParameters = bond_params
-        self._fixed_cash_flow: BondFixedCashFlow = fixed_cash_flows or BondFixedCashFlow.from_params(self.params)
-        self._cash_flow_since_issue: npt.NDArray[np.float64] = self._fixed_cash_flow.total
-        if (n1 := len(self._cash_flow_since_issue)) != (n2 := self.params.lifespan_in_months):
+        self.params: BondParameters = bond_params
+        self._bond_cash_flow: BondCashFlow = bond_cash_flow or BondCashFlow.from_params(self.params)
+        self._total_cash_flow: npt.NDArray[np.float64] = self._bond_cash_flow.total
+        if (n1 := len(self._total_cash_flow)) != (n2 := self.params.lifespan_in_months):
             raise ValueError(f"len(cash_flow): {n1} != (maturity_date - issue_date): {n2}.")
 
     @property
-    def fixed_cash_flow(self) -> BondFixedCashFlow:
-        return self._fixed_cash_flow
+    def bond_cash_flow(self) -> BondCashFlow:
+        return self._bond_cash_flow
 
     def get_coupon(self, ref_date: pd.Period) -> float:
         """
@@ -154,7 +157,7 @@ class BondFixedCashFlowGenerator:
         """
         age_in_month = (ref_date - self.params.issue_date).n
         if 0 < age_in_month <= self.params.lifespan_in_months:
-            return float(self._fixed_cash_flow.coupon[age_in_month - 1])
+            return float(self._bond_cash_flow.coupon[age_in_month - 1])
         return 0.0
 
     def get_principal(self, ref_date: pd.Period) -> float:
@@ -169,10 +172,10 @@ class BondFixedCashFlowGenerator:
         """
         age_in_month = (ref_date - self.params.issue_date).n
         if 0 < age_in_month <= self.params.lifespan_in_months:
-            return float(self._fixed_cash_flow.principal[age_in_month - 1])
+            return float(self._bond_cash_flow.principal[age_in_month - 1])
         return 0.0
 
-    def get_future_cash_flows(self, ref_date: pd.Period) -> npt.NDArray[np.float64]:
+    def get_future_cash_flow(self, ref_date: pd.Period) -> npt.NDArray[np.float64]:
         """
         Get cash flows from a specific date forward.
 
@@ -183,27 +186,27 @@ class BondFixedCashFlowGenerator:
             npt.NDArray[np.float64]: Array of future cash flows (t+1, t+2, ...), length is 0 for matured.
         """
         age_in_month = (ref_date - self.params.issue_date).n
-        return self._cash_flow_since_issue[age_in_month:]
+        return self._total_cash_flow[age_in_month:]
 
 
-class BondFixedPricer:
+class BondPricer:
     """
     Handles bond pricing calculations.
 
     Attributes:
-        cash_flow_gen (BondFixedCashFlowGenerator): Cash flow generator.
+        cash_flow_gen (BondCashFlowGenerator): Cash flow generator.
     """
 
     __slots__ = ('cash_flow_gen', '_amortized_prices', '_amortized_interests')
 
-    def __init__(self, cash_flow_generator: BondFixedCashFlowGenerator):
+    def __init__(self, cash_flow_generator: BondCashFlowGenerator):
         """
         Initialize the bond pricer.
 
         Args:
-            cash_flow_generator (BondFixedCashFlowGenerator): Cash flow generator.
+            cash_flow_generator (BondCashFlowGenerator): Cash flow generator.
         """
-        self.cash_flow_gen: BondFixedCashFlowGenerator = cash_flow_generator
+        self.cash_flow_gen: BondCashFlowGenerator = cash_flow_generator
         self._amortized_prices: np.ndarray | None = None
         self._amortized_interests: np.ndarray | None = None
 
@@ -223,8 +226,8 @@ class BondFixedPricer:
         Raises:
             ValueError: Neither 'discount_factors' nor 'spot' are provided.
         """
-        cash_flows = self.cash_flow_gen.get_future_cash_flows(valn_date)
-        n = len(cash_flows)
+        cash_flow = self.cash_flow_gen.get_future_cash_flow(valn_date)
+        n = len(cash_flow)
         if n == 0:  # matured
             return 0.0
         if discount is not None:
@@ -233,7 +236,7 @@ class BondFixedPricer:
             discount = convert_interest_rates(spot, interval_unit="M", from_kind="spot", to_kind="discount")
         else:
             raise ValueError(f"Neither 'discount_factors' nor 'spot' are provided.")
-        return np.dot(cash_flows, discount[1:n + 1])
+        return np.dot(cash_flow, discount[1:n + 1])
 
     def calculate_amortized_price(self, valn_date: pd.Period, amort_rate: float) -> float:
         """
@@ -246,8 +249,8 @@ class BondFixedPricer:
         Returns:
             float: Amortized price.
         """
-        cash_flows = self.cash_flow_gen.get_future_cash_flows(valn_date)
-        n = len(cash_flows)
+        cash_flow = self.cash_flow_gen.get_future_cash_flow(valn_date)
+        n = len(cash_flow)
         if n == 0:  # matured
             return 0.0
         time = np.arange(1, n + 1)  # time in month
@@ -255,7 +258,7 @@ class BondFixedPricer:
         freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
         factor = (1 + amort_rate / freq) ** (-freq / 12)
         discount = factor ** time
-        return np.dot(cash_flows, discount)
+        return np.dot(cash_flow, discount)
 
     def lock_amortized_price(self, amort_rate: float, start_date: pd.Period | None = None,
                              start_price: float | None = None) -> None:
@@ -270,12 +273,12 @@ class BondFixedPricer:
         prices = np.full(self.cash_flow_gen.params.lifespan_in_months + 1, fill_value=np.nan)
         interests = np.full(self.cash_flow_gen.params.lifespan_in_months + 1, fill_value=np.nan)
         prices[n] = start_price
-        cash_flows = self.cash_flow_gen.get_future_cash_flows(start_date)
+        cash_flow = self.cash_flow_gen.get_future_cash_flow(start_date)
         coupon_freq = self.cash_flow_gen.params.coupon_freq
         freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
         factor = (1 + amort_rate / freq) ** (freq / 12)
         factor_int = factor - 1
-        for i, cf in enumerate(cash_flows, n + 1):
+        for i, cf in enumerate(cash_flow, n + 1):
             prices[i] = prices[i-1] * factor - cf
             interests[i] = prices[i-1] * factor_int
         self._amortized_prices = prices
@@ -294,21 +297,21 @@ class BondFixedPricer:
         return float(self._amortized_interests[n])
 
 
-class BondFixedRiskCalculator:
+class BondRiskCalculator:
     """
     Handles risk metric calculations (duration, convexity, etc.).
 
     Attributes:
-        _pricer (BondFixedPricer): Bond pricer.
+        _pricer (BondPricer): Bond pricer.
     """
     __slots__ = ('_pricer',)
 
-    def __init__(self, pricer: BondFixedPricer):
+    def __init__(self, pricer: BondPricer):
         """
         Initialize the risk calculator.
 
         Args:
-            pricer (BondFixedPricer): Bond pricer.
+            pricer (BondPricer): Bond pricer.
         """
         self._pricer = pricer
 
@@ -324,12 +327,10 @@ class BondFixedRiskCalculator:
             eff_dur_delta (float): Delta yiled curve for effective duration calculation.
         """
         ytm = self.calculate_yield_to_maturity(valn_date=valn_date, market_price=market_price)
-        mac_dur, mod_dur, conv = self.calculate_duration_convexity(
-            valn_date=valn_date, ytm=ytm, market_price=market_price
-        )
-        eff_dur = self.calculate_effective_duration(
-            valn_date=valn_date, spot=spot, market_price=market_price, delta=eff_dur_delta
-        )
+        mac_dur, mod_dur, conv = self.calculate_duration_convexity(valn_date=valn_date, ytm=ytm,
+                                                                   market_price=market_price)
+        eff_dur = self.calculate_effective_duration(valn_date=valn_date, spot=spot, market_price=market_price,
+                                                    delta=eff_dur_delta)
 
         return {
             "yield_to_maturity": ytm,
@@ -352,15 +353,10 @@ class BondFixedRiskCalculator:
         """
         coupon_freq = self._pricer.cash_flow_gen.params.coupon_freq
         freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
-        cash_flows = self._pricer.cash_flow_gen.get_future_cash_flows(valn_date)
-        if len(cash_flows) == 0:  # matured
+        cash_flow = self._pricer.cash_flow_gen.get_future_cash_flow(valn_date)
+        if len(cash_flow) == 0:  # matured
             return 0.0
-        return solve_ytm(
-            target_pv=market_price,
-            cash_flows=cash_flows,
-            freq=freq,
-            initial_guess=0.0
-        )
+        return solve_ytm(target_pv=market_price, cash_flow=cash_flow, freq=freq, initial_guess=0.0)
 
     def calculate_duration_convexity(self, *, valn_date: pd.Period, ytm: float, market_price: float | None = None
                                      ) -> tuple[float, float, float]:
@@ -375,8 +371,8 @@ class BondFixedRiskCalculator:
         Returns:
             tuple[float, float, float]: (mac_duration, mod_duration, convexity).
         """
-        cash_flows = self._pricer.cash_flow_gen.get_future_cash_flows(valn_date)
-        if len(cash_flows) == 0:  # matured
+        cash_flow = self._pricer.cash_flow_gen.get_future_cash_flow(valn_date)
+        if len(cash_flow) == 0:  # matured
             return 0.0, 0.0, 0.0
 
         coupon_freq = self._pricer.cash_flow_gen.params.coupon_freq
@@ -387,7 +383,7 @@ class BondFixedRiskCalculator:
         weighted_time = 0.0
         convexity_sum = 0.0
 
-        for i, cf in enumerate(cash_flows, 1):
+        for i, cf in enumerate(cash_flow, 1):
             if abs(cf) < 1e-10:
                 continue
             t = i / 12  # t in years
@@ -421,9 +417,9 @@ class BondFixedRiskCalculator:
         Returns:
             float: Effective duration
         """
-        pv0 = self._pricer.calculate_market_price(valn_date, spot)
+        pv0 = self._pricer.calculate_market_price(valn_date, spot=spot)
         if market_price and math.isclose(pv0, market_price, rel_tol=1e-6, abs_tol=1e-8):
             raise ValueError(f'Present value {pv0: .4f} != market price {market_price: .4f}')
-        pvu = self._pricer.calculate_market_price(valn_date, spot + delta)
-        pvd = self._pricer.calculate_market_price(valn_date, spot - delta)
+        pvu = self._pricer.calculate_market_price(valn_date, spot=spot + delta)
+        pvd = self._pricer.calculate_market_price(valn_date, spot=spot - delta)
         return (pvd - pvu) / (2 * delta * pv0)

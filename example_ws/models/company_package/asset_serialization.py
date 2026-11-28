@@ -4,7 +4,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 from typing import Any, Self
 
-from vates.alm import Cash, BondFixed, Equity
+from vates.alm import Cash, Bond, Equity
 
 def _df_to_dc[T](df: pd.DataFrame, cls: type[T]) -> list[T]:
     names = {f.name for f in fields(cls)}
@@ -123,7 +123,7 @@ class BondRecord:
     default_risk_id: str
     entry_date: pd.Period
     build_pipeline: str = ""
-    provided_cash_flow_id: str = "none"
+    bond_cash_flow_id: str = "none"
     coupon_rate: float = float("nan")
     amortization_rate: float = float("nan")
     extra_spread: float = float("nan")
@@ -141,7 +141,7 @@ class BondRecord:
         return _df_to_dc(df, cls)
 
     @classmethod
-    def from_objects(cls, objs: Iterable[BondFixed]) -> list[Self]:
+    def from_objects(cls, objs: Iterable[Bond]) -> list[Self]:
         ls = []
         for obj in objs:
             params = getattr(obj, '_params')
@@ -160,7 +160,7 @@ class BondRecord:
                 maturity_date=params.maturity_date,
                 coupon_freq=params.coupon_freq,
                 face_value=params.face_value,
-                provided_cash_flow_id=getattr(obj, 'provided_cash_flow_id', 'none'),
+                bond_cash_flow_id=getattr(obj, 'bond_cash_flow_id', 'none'),
                 mv_price_dirty=obj.mv_price,
                 extra_spread=obj.extra_spread,
                 abv_price_dirty=obj.abv_price,
@@ -184,10 +184,10 @@ def _objects_to_df(cls, objs: Iterable, columns=None) -> pd.DataFrame:
 def output_aging_assets(assets: list, config_df: pd.DataFrame, date_index: int | str, output_rootpath: Path | str
                         ) -> None:
     output_dir_path: Path = Path(output_rootpath) / str(config_df.at[date_index, 'output_folder'])
-    dc_map = {Cash: CashRecord, Equity: EquityRecord, BondFixed: BondRecord}
-    col_map = {Cash: 'assets_cash', Equity: 'assets_equity', BondFixed: 'assets_bond'}
+    dc_map = {Cash: CashRecord, Equity: EquityRecord, Bond: BondRecord}
+    col_map = {Cash: 'assets_cash', Equity: 'assets_equity', Bond: 'assets_bond'}
 
-    obj_ls_dict = {Cash: [], Equity: [], BondFixed: []}
+    obj_ls_dict = {Cash: [], Equity: [], Bond: []}
     for asset in assets:
         if not asset.is_alive("eop"):
             continue

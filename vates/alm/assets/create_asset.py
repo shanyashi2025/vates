@@ -3,10 +3,10 @@ from typing import Any, Literal, overload
 
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.alm.assets.cash import Cash
-from vates.alm.assets.bond_fixed import BondFixed
+from vates.alm.assets.bond import Bond
 from vates.alm.assets.equity import Equity
 from vates.alm.assets.derivatives.equity_option import EquityOption
-from vates.alm.assets.builders.bond_fixed_builder import BondFixedBuilder
+from vates.alm.assets.builders.bond_builder import BondBuilder
 from vates.alm.assets.builders.equity_option_builder import EquityOptionBuilder
 
 _DEFAULT_CREATOR_CLASS_MAP: dict[str | type, type] = {
@@ -14,10 +14,8 @@ _DEFAULT_CREATOR_CLASS_MAP: dict[str | type, type] = {
     Cash: Cash,
     "equity": Equity,
     Equity: Equity,
-    "bond": BondFixedBuilder,
-    "bond_fixed": BondFixedBuilder,
-    "fixed_bond": BondFixedBuilder,
-    BondFixed: BondFixedBuilder,
+    "bond": BondBuilder,
+    Bond: BondBuilder,
     "equity_option": EquityOptionBuilder,
     EquityOption: EquityOptionBuilder,
 }
@@ -35,10 +33,10 @@ def create_asset(cls_like: Literal["equity"] | type[Equity], /, *,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Equity: ...
 
 @overload
-def create_asset(cls_like: Literal["bond", "bond_fixed", "fixed_bond"] | type[BondFixed], /, *,
+def create_asset(cls_like: Literal["bond"] | type[Bond], /, *,
                  build_pipeline: list[str | tuple[str, dict]] | None = None,
                  creator_class_dict: dict[str | type, Any] | None = None,
-                 check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> BondFixed: ...
+                 check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Bond: ...
 
 @overload
 def create_asset(cls_like: Literal["equity_option"] | type[EquityOption], /, *,
@@ -60,7 +58,7 @@ def create_asset(cls_like: str | type, /, *,
     Factory function to create an asset.
 
     Args:
-        cls_like: Asset class, 'cash', 'equity', 'bond' ('bond_fixed', 'fixed_bond' equivalently), 'equity_option'
+        cls_like: Asset class, 'cash', 'equity', 'bond', 'equity_option'
         build_pipeline (list[str | tuple[str, dict] | None): Build pipeline, values can be either a key (str)
             or a tuple of (key, kwargs (dict)) pairs.
         creator_class_dict (dict[str, ...]): Dict of asset creator class. Lookup order:

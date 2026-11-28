@@ -6,6 +6,6 @@
     "profile_equity": {"optional": true, "index_col": "_asset_id", "keep_default_na": false},
     "profile_bond": {"optional": true, "index_col": "_asset_id", "keep_default_na": false},
     "econ_asm": {"optional": true, "index_col": "item"},
-    "bond_provided_cash_flow": {"optional": true, "keep_default_na": false},
+    "bond_cash_flow": {"optional": true, "keep_default_na": false},
     "aging_assets_output_config": {"index_col": "date"}
 }

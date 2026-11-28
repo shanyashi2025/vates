@@ -6,4 +6,4 @@ assets_equity_option,assets_equity_option.csv
 esg,esg.csv
 esg_params,esg_params.json
 econ_asm,econ_asm.csv
-bond_provided_cash_flow,bond_provided_cash_flow.csv
+bond_cash_flow,bond_cash_flow.csv

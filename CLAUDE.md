@@ -86,11 +86,11 @@ High-level Asset–Liability Management building blocks that plug into the proje
 
 - **`econs/`** — economic/ESG items: `YieldCurve`, `Spread`, `DefaultRisk`, `EquityIndex`, `Currency`. 
   These shall be updated each time-step before assets roll forward.
-- **`assets/`** — asset classes (`Cash`, `Equity`, `BondFixed`, derivatives `EquityOption`) built on
+- **`assets/`** — asset classes (`Cash`, `Equity`, `Bond`, derivatives `EquityOption`) built on
   the `BaseAsset` abstract base. Each asset implements a `roll_forward()` / `close_dealing()` lifecycle.
   Distinguishes *profile* (to-be-purchased) vs *existing* assets. 
   `create_asset(cls_or_name, build_pipeline, ...)` is the factory: plain classes construct directly,
-  while `BondFixed`/`EquityOption` route through a **builder** (`vates/alm/assets/builders/`).
+  while `Bond`/`EquityOption` route through a **builder** (`vates/alm/assets/builders/`).
   A builder performs a named `build_pipeline` of calibration steps (e.g. `derive_coupon_rate`, 
   `calculate_amortization_rate`, `calibrate_extra_spread`, `calculate_market_price`, `risk_neutralize`) 
   then validates required prices/spreads before constructing the asset.
@@ -125,7 +125,7 @@ outputs (`example_ws/results/`, `example_ws/intermediate/`) are git-ignored.
 
 ## Conventions
 
-- Private/internal modules are prefixed with `_` (e.g. `_core`, `_utils.py`, `_bond_fixed_component.py`);
+- Private/internal modules are prefixed with `_` (e.g. `_core`, `_utils.py`, `_bond_component.py`);
   the public API is curated in each package's `__init__.py` `__all__`.
 - Model/engine configuration follows a defensive-typing style: methods take keyword-only args, raise
   on double-binding/double-configuration, and reject invalid types via explicit checks. `warnings.warn`

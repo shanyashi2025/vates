@@ -306,13 +306,13 @@ class InterestRateConvertor:
         raise ValueError(f"Invalid from '{from_kind}' to '{to_kind}' combination.")
 
 
-def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spot: npt.NDArray[np.float64]) -> float:
+def solve_z_spread(*, target_pv: float, cash_flow: npt.NDArray[np.float64], spot: npt.NDArray[np.float64]) -> float:
     """
     Solve z-spread using the Newton-Raphson method.
 
     Args:
         target_pv (float): Target present value.
-        cash_flows (npt.NDArray[np.float64]): Array of cash flows, `0, 1, ..., n-1` represents month `1, 2, ..., n`
+        cash_flow (npt.NDArray[np.float64]): Array of cash flows, `0, 1, ..., n-1` represents month `1, 2, ..., n`
         spot (npt.NDArray[np.float64]): Array of spot rates, `1, 2, ..., n` represents month `1, 2, ..., n`
 
     Returns:
@@ -329,13 +329,13 @@ def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spo
         raise ValueError("Target present value cannot be zero")
 
     min_spot_val = spot.min()
-    n_months = len(cash_flows)
+    n_months = len(cash_flow)
     z = 0.0  # initial guess
 
     for _ in range(max_iterations):  # max iterations
         spot_plus_z = spot + z
         discount = InterestRateConvertor.spot_to_discount(spot_plus_z, interval_unit="M")
-        pv = np.dot(cash_flows, discount[1: n_months + 1])
+        pv = np.dot(cash_flow, discount[1: n_months + 1])
 
         if abs(pv / target_pv - 1) < tolerance:
             return z
@@ -346,7 +346,7 @@ def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spo
         else:
             delta = max(-epsilon, tolerance - 1 - min_spot_val - z)  # ensure (1 + min_spot_val + z + delta) > 0
         discount = InterestRateConvertor.spot_to_discount(spot_plus_z + delta, interval_unit="M")
-        pv_delta = np.dot(cash_flows, discount[1: n_months + 1])
+        pv_delta = np.dot(cash_flow, discount[1: n_months + 1])
         derivative = (pv_delta - pv) / delta
 
         if abs(derivative) < tolerance:
@@ -358,14 +358,14 @@ def solve_z_spread(*, target_pv: float, cash_flows: npt.NDArray[np.float64], spo
     raise ValueError(f"Newton-Raphson method did not converge after {max_iterations} iterations")
 
 
-def solve_ytm(*, target_pv: float, cash_flows: npt.NDArray[np.float64], freq: int = 1,
+def solve_ytm(*, target_pv: float, cash_flow: npt.NDArray[np.float64], freq: int = 1,
               initial_guess: float = 0.0) -> float:
     """
     Solve yield to maturity using the Newton-Raphson method.
 
     Args:
         target_pv (float): Target present value.
-        cash_flows (npt.NDArray[np.float64]): Array of cash flows, `0, 1, ..., n-1` represents month `1, 2, ..., n`
+        cash_flow (npt.NDArray[np.float64]): Array of cash flows, `0, 1, ..., n-1` represents month `1, 2, ..., n`
         freq (int): Coupon frequency, [1, 2, 4, 12]
         initial_guess (float, optional): Initial guess for yield to maturity. Defaults to 0.0.
 
@@ -385,13 +385,13 @@ def solve_ytm(*, target_pv: float, cash_flows: npt.NDArray[np.float64], freq: in
     if abs(target_pv) < tolerance:
         raise ValueError("Target present value cannot be zero")
 
-    time = np.arange(1, len(cash_flows) + 1)  # time in month
+    time = np.arange(1, len(cash_flow) + 1)  # time in month
     ytm = initial_guess
 
     for _ in range(max_iterations):
         factor = (1 + ytm / freq) ** (-freq / 12)  # monthly discount factor
         discount = factor ** time
-        pv = np.dot(cash_flows, discount)
+        pv = np.dot(cash_flow, discount)
 
         # Check convergence
         if abs(pv / target_pv - 1) < tolerance:
@@ -400,7 +400,7 @@ def solve_ytm(*, target_pv: float, cash_flows: npt.NDArray[np.float64], freq: in
         # Calculate numerical derivative
         factor = (1 + (ytm + epsilon) / freq) ** (-freq / 12)
         discount = factor ** time
-        pv_up = np.dot(cash_flows, discount)
+        pv_up = np.dot(cash_flow, discount)
 
         derivative = (pv_up - pv) / epsilon
 

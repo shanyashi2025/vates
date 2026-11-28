@@ -8,18 +8,16 @@ from typing import Self
 from vates._core import ProjModelEngine, time_synchronized
 from vates.finmath import convert_interest_rates, solve_ytm, solve_z_spread
 from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
-from vates.alm.assets.bond_fixed import BondFixed
-from vates.alm.assets._bond_fixed_component import (
-    BondFixedParameters, BondFixedCashFlow, BondFixedCashFlowGenerator, BondFixedPricer
-)
+from vates.alm.assets.bond import Bond
+from vates.alm.assets._bond_component import BondParameters, BondCashFlow, BondCashFlowGenerator, BondPricer
 
 
 _MISSING: object = object()
 
 @time_synchronized("model_engine")
-class BondFixedBuilder:
+class BondBuilder:
     """
-    Builder for creating and initializing BondFixed objects.
+    Builder for creating and initializing Bond objects.
     """
 
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
@@ -41,7 +39,7 @@ class BondFixedBuilder:
         is_profile: bool,
         entry_date: pd.Period | None = None,
         attr_aliases: Mapping[str, str] | None = None,
-        fixed_cash_flow: BondFixedCashFlow | dict[str, np.ndarray] | None = None,
+        bond_cash_flow: BondCashFlow | dict[str, np.ndarray] | None = None,
         coupon_rate: float = float("nan"),
         abv_price: float = float("nan"),
         amortization_rate: float = float("nan"),
@@ -65,7 +63,7 @@ class BondFixedBuilder:
             maturity_date (pd.Period): Maturity date of the bond.
             coupon_freq (int): Coupon frequency per year, [0, 1, 2, 4, 12].
             face_value (float | None): Face value of the bond.
-            fixed_cash_flow (BondFixedCashFlow | dict[str, np.ndarray] | None): Fixed cash flow of the bond.
+            bond_cash_flow (BondCashFlow | dict[str, np.ndarray] | None): Cash flow of the bond.
             coupon_rate (float | None): Coupon rate.
             mv_price (float | None): Market value price (dirty value).
             yield_curve (YieldCurve): Yield curve.
@@ -86,12 +84,12 @@ class BondFixedBuilder:
         self.coupon_freq: int = coupon_freq
         self.face_value: float = face_value
 
-        if fixed_cash_flow is None or isinstance(fixed_cash_flow, BondFixedCashFlow):
-            self.fixed_cash_flow: BondFixedCashFlow | None = fixed_cash_flow
-        elif isinstance(fixed_cash_flow, dict):
-            self.fixed_cash_flow: BondFixedCashFlow | None = BondFixedCashFlow(**fixed_cash_flow)
+        if bond_cash_flow is None or isinstance(bond_cash_flow, BondCashFlow):
+            self.bond_cash_flow: BondCashFlow | None = bond_cash_flow
+        elif isinstance(bond_cash_flow, dict):
+            self.bond_cash_flow: BondCashFlow | None = BondCashFlow(**bond_cash_flow)
         else:
-            raise TypeError(f"Invalid type of 'fixed_cash_flow', expected ('BondFixedCashFlow', 'dict').")
+            raise TypeError(f"Invalid type of 'cash_flow', expected ('BondCashFlow', 'dict').")
 
         self.yield_curve: YieldCurve = yield_curve
         self.default_risk: DefaultRisk | DefaultRiskParams | None = default_risk
@@ -106,10 +104,10 @@ class BondFixedBuilder:
         self.extra_kwargs: dict = kwargs
 
     @property
-    def _params(self) -> BondFixedParameters:
+    def _params(self) -> BondParameters:
         if math.isnan(self.coupon_rate):
             raise ValueError(f'{self.asset_id}: coupon_rate not specified.')
-        return BondFixedParameters(
+        return BondParameters(
             issue_date=self.issue_date,
             maturity_date=self.maturity_date,
             coupon_rate=self.coupon_rate,
@@ -117,24 +115,21 @@ class BondFixedBuilder:
             face_value=self.face_value,
         )
 
-    def _make_cash_flow_gen(self, params: BondFixedParameters | object = _MISSING) -> BondFixedCashFlowGenerator:
+    def _make_cash_flow_gen(self, params: BondParameters | object = _MISSING) -> BondCashFlowGenerator:
         if params is _MISSING:
             params = self._params
-        return BondFixedCashFlowGenerator(bond_params=params, fixed_cash_flows=self.fixed_cash_flow)
+        return BondCashFlowGenerator(bond_params=params, bond_cash_flow=self.bond_cash_flow)
 
-    def _make_cash_flow(self, params: BondFixedParameters | object = _MISSING) -> np.ndarray:
+    def _make_cash_flow(self, params: BondParameters | object = _MISSING) -> np.ndarray:
         if params is _MISSING:
             params = self._params
         cash_flow_gen = self._make_cash_flow_gen(params=params)
-        cash_flows = cash_flow_gen.get_future_cash_flows(self.period)
-        if cash_flows is None:
-            raise ValueError(f'{self.asset_id}: cash_flows (future) is None, bond has already matured.')
-        return cash_flows
+        return cash_flow_gen.get_future_cash_flow(self.period)
 
-    def _make_pricer(self, params: BondFixedParameters | object = _MISSING) -> BondFixedPricer:
+    def _make_pricer(self, params: BondParameters | object = _MISSING) -> BondPricer:
         if params is _MISSING:
             params = self._params
-        return BondFixedPricer(cash_flow_generator=self._make_cash_flow_gen(params=params))
+        return BondPricer(cash_flow_generator=self._make_cash_flow_gen(params=params))
 
     def _make_spot_rates(self, plus: float | object = _MISSING) -> np.ndarray:
         if plus is _MISSING:
@@ -173,7 +168,7 @@ class BondFixedBuilder:
             raise ValueError('abv_price need to be set first.')
         self.amort_rate = solve_ytm(
             target_pv=self.abv_price,
-            cash_flows=self._make_cash_flow(),
+            cash_flow=self._make_cash_flow(),
             freq=1 if self.coupon_freq == 0 else self.coupon_freq,  # 1 for zero coupon bond
             initial_guess=self.coupon_rate or 0.0
         )
@@ -187,7 +182,7 @@ class BondFixedBuilder:
             raise ValueError('mv_price need to be set first.')
         self.extra_spread = solve_z_spread(
             target_pv=self.mv_price,
-            cash_flows=self._make_cash_flow(),
+            cash_flow=self._make_cash_flow(),
             spot=self._make_spot_rates(plus=0.0)
         )
         return self
@@ -211,8 +206,8 @@ class BondFixedBuilder:
         calc_price = pricer.calculate_market_price(self.period, spot=self._make_spot_rates())
         scale = self.mv_price / calc_price
         self.face_value *= scale  # scale face_value that makes mv_price
-        if self.fixed_cash_flow is not None:
-            self.fixed_cash_flow *= scale
+        if self.bond_cash_flow is not None:
+            self.bond_cash_flow *= scale
         return self
 
     def calibrate_prob_of_default(self, credit_spread: float) -> Self:
@@ -233,7 +228,7 @@ class BondFixedBuilder:
         if math.isnan(self.mv_price):
             raise ValueError('mv_price need to be set first.')
         pricer = self._make_pricer()
-        comprehensive_spread = solve_z_spread(target_pv=self.mv_price, cash_flows=self._make_cash_flow(),
+        comprehensive_spread = solve_z_spread(target_pv=self.mv_price, cash_flow=self._make_cash_flow(),
                                               spot=self._make_spot_rates(plus=0.0))
         net_spread = comprehensive_spread - credit_spread
         pv_cf = pricer.calculate_market_price(valn_date=self.period,
@@ -243,12 +238,12 @@ class BondFixedBuilder:
                                               loss_given_default=1.0, pd_affects_decrement=False)
         return self
 
-    def build(self, pipeline: list[str | tuple[str, dict]] | None = None) -> BondFixed:
+    def build(self, pipeline: list[str | tuple[str, dict]] | None = None) -> Bond:
         """
-        Build and return a fully initialized BondFixed object.
+        Build and return a fully initialized Bond object.
 
         Returns:
-            BondFixed: The constructed BondFixed object.
+            Bond: The constructed Bond object.
 
         Raises:
             ValueError: If required data is missing or timing constraints are violated.
@@ -298,7 +293,7 @@ class BondFixedBuilder:
             raise ValueError(f"New bond must be initialized at purchase {self.issue_date}.")
 
         # Create the bond
-        return BondFixed(
+        return Bond(
             model_engine=self.model_engine,
             asset_id=self.asset_id,
             attr_aliases=self.attr_aliases,
@@ -309,7 +304,7 @@ class BondFixedBuilder:
             coupon_rate=self.coupon_rate,
             coupon_freq=self.coupon_freq,
             face_value=self.face_value,
-            fixed_cash_flow=self.fixed_cash_flow,
+            bond_cash_flow=self.bond_cash_flow,
             mv_price=self.mv_price,
             extra_spread=self.extra_spread,
             abv_price=self.abv_price,

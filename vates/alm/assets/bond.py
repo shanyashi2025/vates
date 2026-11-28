@@ -8,30 +8,25 @@ from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import transition, maybe_raise_on_compare
 from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
-from vates.alm.assets._bond_fixed_component import (
-    BondFixedParameters,
-    BondFixedCashFlow,
-    BondFixedCashFlowGenerator,
-    BondFixedPricer,
-    BondFixedRiskCalculator,
-)
+from vates.alm.assets._bond_component import (
+    BondParameters, BondCashFlow, BondCashFlowGenerator, BondPricer, BondRiskCalculator)
 
 
-class BondFixed(BaseAsset):
+class Bond(BaseAsset):
     """
     Represents a bond asset in the portfolio.
 
     Attributes:
-        _params (BondFixedParameters): Bond parameters.
+        _params (BondParameters): Bond parameters.
         _mv_price_dirty (float): Market value price (dirty).
         _extra_spread (float): Extra (or residual) spread applied on top of the yield curve.
         _abv_price_dirty (float): Amortized book value price (dirty).
         _amort_rate (float): Amortization rate.
         _yield_curve (YieldCurve): Yield curve.
         _default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
-        cash_flow_gen (BondFixedCashFlowGenerator): Cash flow generator.
-        pricer (BondFixedPricer): Bond pricer.
-        risk_calc (BondFixedRiskCalculator): Risk calculator.
+        cash_flow_gen (BondCashFlowGenerator): Cash flow generator.
+        pricer (BondPricer): Bond pricer.
+        risk_calc (BondRiskCalculator): Risk calculator.
     """
     __slots__ = ('_qty', '_params', '_mv_price_dirty', '_abv_price_dirty', '_amort_rate', '_yield_curve', '_extra_spread',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest'
@@ -60,7 +55,7 @@ class BondFixed(BaseAsset):
         is_profile: bool = False,
         qty: float = 1.0,
         currency: Currency | None = None,
-        fixed_cash_flow: BondFixedCashFlow | None = None,
+        bond_cash_flow: BondCashFlow | None = None,
         default_risk: DefaultRisk | DefaultRiskParams | None = None,
         entry_date: pd.Period | None = None,
         require_validation: bool = GLOBAL_CHECK_MODE != CheckMode.BYPASS,
@@ -80,7 +75,7 @@ class BondFixed(BaseAsset):
             coupon_rate (float): Coupon rate.
             coupon_freq (int): Coupon frequency per year, [0, 1, 2, 4, 12].
             face_value (float): Face value of the bond.
-            fixed_cash_flow (BondFixedCashFlow | None): Fixed cash flow of the bond.
+            bond_cash_flow (BondCashFlow | None): Cash flow of the bond.
             mv_price (float): Market value price (dirty value).
             abv_price (float): Amortized book value price (dirty value).
             amortization_rate (float): Amortization rate.
@@ -93,7 +88,7 @@ class BondFixed(BaseAsset):
         super().__init__(model_engine=model_engine, asset_id=asset_id, is_profile=is_profile,
                          entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
         self._qty: float = qty
-        self._params: BondFixedParameters = BondFixedParameters(
+        self._params: BondParameters = BondParameters(
             issue_date=issue_date,
             maturity_date=maturity_date,
             coupon_rate=coupon_rate,
@@ -117,9 +112,9 @@ class BondFixed(BaseAsset):
         self._n_clone: int = 0
 
         # Compose with specialized components
-        self.cash_flow_gen = BondFixedCashFlowGenerator(bond_params=self._params, fixed_cash_flows=fixed_cash_flow)
-        self.pricer = BondFixedPricer(self.cash_flow_gen)
-        self.risk_calc = BondFixedRiskCalculator(self.pricer)
+        self.cash_flow_gen = BondCashFlowGenerator(bond_params=self._params, bond_cash_flow=bond_cash_flow)
+        self.pricer = BondPricer(self.cash_flow_gen)
+        self.risk_calc = BondRiskCalculator(self.pricer)
         self.pricer.lock_amortized_price(amort_rate=self.amortization_rate, start_date=self.period, start_price=self._abv_price_dirty)
 
         # validate profile price
@@ -441,7 +436,7 @@ class BondFixed(BaseAsset):
             asset_id=new_asset_id,
             is_profile=False,
             currency=self._currency,
-            fixed_cash_flow=self.cash_flow_gen.fixed_cash_flow,
+            bond_cash_flow=self.cash_flow_gen.bond_cash_flow,
             default_risk=self._default_risk,
             entry_date=self.period,
         )

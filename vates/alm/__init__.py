@@ -15,7 +15,7 @@ from vates.alm.assets import (
     create_asset,
     BaseAsset,
     Cash,
-    BondFixed,
+    Bond,
     Equity,
 )
 from vates.alm.assets.derivatives import (
@@ -55,7 +55,7 @@ __all__ = [
     'create_asset',
     'BaseAsset',
     'Cash',
-    'BondFixed',
+    'Bond',
     'Equity',
     'EquityOption',
     # econs

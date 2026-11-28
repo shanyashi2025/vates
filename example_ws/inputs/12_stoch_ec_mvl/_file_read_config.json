@@ -6,5 +6,5 @@
     "profile_bond": {"optional": true, "index_col": "_asset_id", "keep_default_na": false},
     "funds": {"index_col": "fund_id"},
     "econ_asm": {"optional": true, "index_col": "item"},
-    "bond_provided_cash_flow": {"optional": true, "keep_default_na": false}
+    "bond_cash_flow": {"optional": true, "keep_default_na": false}
 }

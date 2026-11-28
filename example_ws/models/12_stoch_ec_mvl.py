@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from vates import StochExecutor, ProjModelEngine, make_proj_variable
-from vates.alm import Cash, BondFixed
+from vates.alm import Cash, Bond
 from vates.utils import KeyedArray
 from company_package import (
     run_with_json_config,
@@ -98,7 +98,7 @@ def fund_projection(model: ProjModelEngine, esg_params: dict, esg_filename: str,
                         ret_id = getattr(asset, "negative_cash_balance_ret_id")
                     ret = (1 + model.econ_master.econ_asm[ret_id]) ** (1 / 12) - 1
                     asset.roll_forward(rate_of_return=ret)
-                elif isinstance(asset, BondFixed) and not is_update_bond_mv_price:
+                elif isinstance(asset, Bond) and not is_update_bond_mv_price:
                     mv_price = asset._mv_price_dirty
                     asset.roll_forward()
                     asset._mv_price_dirty = mv_price

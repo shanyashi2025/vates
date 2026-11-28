@@ -46,7 +46,7 @@ def asset_model(start_year: int, start_month: int, end_year: int, scenario: str,
         "assets_cash": file_df_dict["assets_cash"],
         "assets_bond": file_df_dict.get("assets_bond"),
         "assets_equity": file_df_dict.get("assets_equity"),
-        "bond_provided_cash_flow": file_df_dict.get("bond_provided_cash_flow"),
+        "bond_cash_flow": file_df_dict.get("bond_cash_flow"),
     }
 
     if file_df_dict.get("assets_equity_option") is not None:

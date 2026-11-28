@@ -4,5 +4,5 @@
     "assets_bond": {"optional": true, "index_col": "asset_id", "keep_default_na": false},
     "assets_equity_option": {"optional": true, "index_col": "asset_id", "keep_default_na": false},
     "econ_asm": {"optional": true, "index_col": "item"},
-    "bond_provided_cash_flow": {"optional": true, "keep_default_na": false}
+    "bond_cash_flow": {"optional": true, "keep_default_na": false}
 }

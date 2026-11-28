@@ -4,14 +4,14 @@ from enum import Enum, unique
 from typing import NamedTuple, Self
 
 from vates import ProjModelEngine
-from vates.alm import create_asset, BaseAsset, Cash, BondFixed, Equity, EquityOption
+from vates.alm import create_asset, BaseAsset, Cash, Bond, Equity, EquityOption
 from .asset_serialization import CashRecord, BondRecord, EquityRecord
 from .econ_master import EconMaster
 
 ASSET_CATEGORY_MAPPING = {
     'cash': 'CASH',
     'equity': 'EQUITY',
-    'fixed_bond': 'BOND',
+    'bond': 'BOND',
     'equity_option': 'EQ_DERIV'
 }
 
@@ -51,9 +51,9 @@ class AssetReportItems:
         ('cash', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
         ('equity', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
         ('equity', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="historical_cost"),
-        ('fixed_bond', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
-        ('fixed_bond', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="amortized_book_value"),
-        ('fixed_bond', IFRSClassification.AC): IFRSReportItem(IFRS_BS="amortized_book_value", IFRS_PL="amortized_book_value"),
+        ('bond', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
+        ('bond', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="amortized_book_value"),
+        ('bond', IFRSClassification.AC): IFRSReportItem(IFRS_BS="amortized_book_value", IFRS_PL="amortized_book_value"),
         ('equity_option', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
     }
 
@@ -61,9 +61,9 @@ class AssetReportItems:
         ('cash', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
         ('equity', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
         ('equity', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="historical_cost"),
-        ('fixed_bond', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
-        ('fixed_bond', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="amortized_book_value"),
-        ('fixed_bond', LocalClassification.AC): LocalReportItem(LOCAL_BS="amortized_book_value", LOCAL_PL="amortized_book_value"),
+        ('bond', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
+        ('bond', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="amortized_book_value"),
+        ('bond', LocalClassification.AC): LocalReportItem(LOCAL_BS="amortized_book_value", LOCAL_PL="amortized_book_value"),
         ('equity_option', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
     }
 
@@ -71,9 +71,9 @@ class AssetReportItems:
         ('cash', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
         ('equity', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
         ('equity', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="historical_cost"),
-        ('fixed_bond', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
-        ('fixed_bond', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="amortized_book_value"),
-        ('fixed_bond', StatClassification.AC): StatReportItem(BSV="amortized_book_value", FAV="amortized_book_value"),
+        ('bond', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
+        ('bond', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="amortized_book_value"),
+        ('bond', StatClassification.AC): StatReportItem(BSV="amortized_book_value", FAV="amortized_book_value"),
         ('equity_option', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
     }
 
@@ -113,18 +113,18 @@ class AssetMaster:
         self,
         *,
         cash_ls: list[Cash] | None = None,
-        fixed_bond_ls: list[BondFixed] | None = None,
+        bond_ls: list[Bond] | None = None,
         equity_ls: list[Equity] | None = None,
         equity_option_ls: list[EquityOption] | None = None
     ):
         self.cash_ls: list[Cash] = cash_ls or []
-        self.fixed_bond_ls: list[BondFixed] = fixed_bond_ls or []
+        self.bond_ls: list[Bond] = bond_ls or []
         self.equity_ls: list[Equity] = equity_ls or []
         self.equity_option_ls: list[EquityOption] = equity_option_ls or []
 
     @property
     def all(self) -> list[BaseAsset]:
-        return self.cash_ls + self.fixed_bond_ls + self.equity_ls + self.equity_option_ls
+        return self.cash_ls + self.bond_ls + self.equity_ls + self.equity_option_ls
 
     @classmethod
     def existing_from_df(
@@ -155,18 +155,18 @@ class AssetMaster:
         else:
             equity_ls = []
         if df_dict.get(name := 'assets_bond', None) is not None:
-            fixed_bond_ls = cls.build_assets_fixed_bond_from_df(
+            bond_ls = cls.build_assets_bond_from_df(
                 model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master,
-                provided_cash_flow_df= df_dict.get('bond_provided_cash_flow', None))
+                provided_cash_flow_df= df_dict.get('bond_cash_flow', None))
         else:
-            fixed_bond_ls = []
+            bond_ls = []
         if df_dict.get(name := 'assets_equity_option', None) is not None:
             equity_option_ls = cls.build_assets_equity_option_from_df(
                 model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
         else:
             equity_option_ls = []
 
-        return cls(cash_ls=cash_ls, fixed_bond_ls=fixed_bond_ls, equity_ls=equity_ls, equity_option_ls=equity_option_ls)
+        return cls(cash_ls=cash_ls, bond_ls=bond_ls, equity_ls=equity_ls, equity_option_ls=equity_option_ls)
 
     @classmethod
     def profile_from_df(
@@ -191,16 +191,16 @@ class AssetMaster:
         """
 
         equity_ls = []
-        fixed_bond_ls = []
+        bond_ls = []
 
         if df_dict.get(name := 'profile_equity', None) is not None:
             equity_ls = cls.build_profile_equity_from_df(
                 model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
         if df_dict.get(name := 'profile_bond', None) is not None:
-            fixed_bond_ls = cls.build_profile_fixed_bond_from_df(
+            bond_ls = cls.build_profile_bond_from_df(
                 model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master)
 
-        return cls(fixed_bond_ls=fixed_bond_ls, equity_ls=equity_ls)
+        return cls(bond_ls=bond_ls, equity_ls=equity_ls)
 
     @classmethod
     def build_assets_cash_from_df(
@@ -256,7 +256,7 @@ class AssetMaster:
         return ls
 
     @classmethod
-    def build_assets_fixed_bond_from_df(
+    def build_assets_bond_from_df(
         cls,
         df: pd.DataFrame,
         *,
@@ -292,8 +292,8 @@ class AssetMaster:
         records = BondRecord.from_df(df)
 
         for rec in records:
-            fixed_cash_flow = cls.match_bond_fixed_cash_flow(
-                cash_flow_id=rec.provided_cash_flow_id,
+            bond_cash_flow = cls.match_bond_cash_flow(
+                bond_cash_flow_id=rec.bond_cash_flow_id,
                 df=provided_cash_flow_df,
                 n_months = (rec.maturity_date - rec.issue_date).n,
             )
@@ -311,18 +311,18 @@ class AssetMaster:
 
             # create instance
             obj = create_asset(
-                "fixed_bond",
+                "bond",
                 model_engine=model_engine,
                 build_pipeline=build_pipeline,
-                fixed_cash_flow=fixed_cash_flow,
+                bond_cash_flow=bond_cash_flow,
                 abv_price=rec.abv_price_dirty,
                 mv_price=rec.mv_price_dirty,
                 currency=econ_master.get_currency(rec.currency_id),
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
                 default_risk=econ_master.get_default_risk(rec.default_risk_id),
-                category=ASSET_CATEGORY_MAPPING["fixed_bond"],
+                category=ASSET_CATEGORY_MAPPING["bond"],
                 attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="fixed_bond",
+                    asset_cls="bond",
                     ifrs_classification=rec.ifrs_classification,
                     local_classification=rec.local_classification,
                     stat_classification=rec.stat_classification,
@@ -335,23 +335,23 @@ class AssetMaster:
         return ls
 
     @classmethod
-    def match_bond_fixed_cash_flow(
+    def match_bond_cash_flow(
         cls,
-        cash_flow_id: str,
+        bond_cash_flow_id: str,
         df: pd.DataFrame | None,
         *,
         n_months: int = 0,
     ) -> dict[str, np.ndarray] | None:
-        if cash_flow_id.lower() == "none":
+        if bond_cash_flow_id.lower() == "none":
             return None
 
         if df is None:
-            raise ValueError(f"Require cash_flow_id: '{cash_flow_id}', but data is not provided.")
+            raise ValueError(f"Require bond_cash_flow_id: '{bond_cash_flow_id}', but data is not provided.")
 
         principal = np.zeros(n_months)
         coupon = np.zeros(n_months)
 
-        df = df.loc[(df["provided_cash_flow_id"] == cash_flow_id)].astype(
+        df = df.loc[(df["bond_cash_flow_id"] == bond_cash_flow_id)].astype(
             {"month": int, "principal": float, "coupon": float}).set_index("month")
 
         for i in range(n_months):
@@ -363,7 +363,7 @@ class AssetMaster:
         return {"principal": principal, "coupon": coupon}
 
     @classmethod
-    def build_profile_fixed_bond_from_df(
+    def build_profile_bond_from_df(
         cls,
         df: pd.DataFrame,
         *,
@@ -406,7 +406,7 @@ class AssetMaster:
             kwargs.pop("build_pipeline")
 
             obj = create_asset(
-                "fixed_bond",
+                "bond",
                 model_engine=model_engine,
                 build_pipeline=["coupon_rate"],
                 abv_price=rec.abv_price_dirty,
@@ -414,9 +414,9 @@ class AssetMaster:
                 currency=econ_master.get_currency(rec.currency_id),
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
                 default_risk=econ_master.get_default_risk(rec.default_risk_id),
-                category=ASSET_CATEGORY_MAPPING["fixed_bond"],
+                category=ASSET_CATEGORY_MAPPING["bond"],
                 attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="fixed_bond",
+                    asset_cls="bond",
                     ifrs_classification=rec.ifrs_classification,
                     local_classification=rec.local_classification,
                     stat_classification=rec.stat_classification,
