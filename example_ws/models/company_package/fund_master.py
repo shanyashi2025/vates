@@ -250,9 +250,9 @@ class Fund:
                 ret = (1 + econ_master.econ_asm[ret_id]) ** (1 / 12) - 1
                 obj.roll_forward(rate_of_return=ret)
             elif isinstance(obj, Bond) and not is_update_bond_mv_price:
-                mv_price = obj._mv_price_dirty
+                mv_price = obj._market_price
                 obj.roll_forward()
-                obj._mv_price_dirty = mv_price
+                obj._market_price = mv_price
             else:
                 obj.roll_forward()
         self.account.record_before_dealing(kind="asset")

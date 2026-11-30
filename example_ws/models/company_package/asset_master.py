@@ -52,8 +52,8 @@ class AssetReportItems:
         ('equity', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
         ('equity', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="historical_cost"),
         ('bond', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
-        ('bond', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="amortized_book_value"),
-        ('bond', IFRSClassification.AC): IFRSReportItem(IFRS_BS="amortized_book_value", IFRS_PL="amortized_book_value"),
+        ('bond', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="amortized_cost"),
+        ('bond', IFRSClassification.AC): IFRSReportItem(IFRS_BS="amortized_cost", IFRS_PL="amortized_cost"),
         ('equity_option', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
     }
 
@@ -62,8 +62,8 @@ class AssetReportItems:
         ('equity', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
         ('equity', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="historical_cost"),
         ('bond', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
-        ('bond', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="amortized_book_value"),
-        ('bond', LocalClassification.AC): LocalReportItem(LOCAL_BS="amortized_book_value", LOCAL_PL="amortized_book_value"),
+        ('bond', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="amortized_cost"),
+        ('bond', LocalClassification.AC): LocalReportItem(LOCAL_BS="amortized_cost", LOCAL_PL="amortized_cost"),
         ('equity_option', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
     }
 
@@ -72,8 +72,8 @@ class AssetReportItems:
         ('equity', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
         ('equity', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="historical_cost"),
         ('bond', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
-        ('bond', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="amortized_book_value"),
-        ('bond', StatClassification.AC): StatReportItem(BSV="amortized_book_value", FAV="amortized_book_value"),
+        ('bond', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="amortized_cost"),
+        ('bond', StatClassification.AC): StatReportItem(BSV="amortized_cost", FAV="amortized_cost"),
         ('equity_option', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
     }
 
@@ -315,8 +315,8 @@ class AssetMaster:
                 model_engine=model_engine,
                 build_pipeline=build_pipeline,
                 bond_cash_flow=bond_cash_flow,
-                abv_price=rec.abv_price_dirty,
-                mv_price=rec.mv_price_dirty,
+                amortized_cost_price=rec.amortized_cost_price_dirty,
+                market_price=rec.market_price_dirty,
                 currency=econ_master.get_currency(rec.currency_id),
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
                 default_risk=econ_master.get_default_risk(rec.default_risk_id),
@@ -396,8 +396,8 @@ class AssetMaster:
         df["valuation_date"] = pd.PeriodIndex([p] * len(df), freq="M")
         df["issue_date"] = pd.PeriodIndex([p] * len(df), freq="M")
         df["maturity_date"] = df["issue_date"] + df["maturity_term_y"] * 12
-        df["mv_price_dirty"] = df["face_value"]  # purchase at par
-        df["abv_price_dirty"] = df["face_value"]
+        df["market_price_dirty"] = df["face_value"]  # purchase at par
+        df["amortized_cost_price_dirty"] = df["face_value"]
 
         records = BondRecord.from_df(df)
 
@@ -409,8 +409,8 @@ class AssetMaster:
                 "bond",
                 model_engine=model_engine,
                 build_pipeline=["coupon_rate"],
-                abv_price=rec.abv_price_dirty,
-                mv_price=rec.mv_price_dirty,
+                amortized_cost_price=rec.amortized_cost_price_dirty,
+                market_price=rec.market_price_dirty,
                 currency=econ_master.get_currency(rec.currency_id),
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
                 default_risk=econ_master.get_default_risk(rec.default_risk_id),

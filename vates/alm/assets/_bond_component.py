@@ -194,7 +194,7 @@ class BondPricer:
         cash_flow_gen (BondCashFlowGenerator): Cash flow generator.
     """
 
-    __slots__ = ('cash_flow_gen', '_amortized_prices', '_amortized_interests')
+    __slots__ = ('cash_flow_gen', '_amortized_cost_prices', '_amortized_cost_interests')
 
     def __init__(self, cash_flow_generator: BondCashFlowGenerator):
         """
@@ -204,8 +204,8 @@ class BondPricer:
             cash_flow_generator (BondCashFlowGenerator): Cash flow generator.
         """
         self.cash_flow_gen: BondCashFlowGenerator = cash_flow_generator
-        self._amortized_prices: np.ndarray | None = None
-        self._amortized_interests: np.ndarray | None = None
+        self._amortized_cost_prices: np.ndarray | None = None
+        self._amortized_cost_interests: np.ndarray | None = None
 
     def calculate_market_price(self, valn_date: pd.Period, *, spot: npt.NDArray[np.float64] | None = None,
                                discount: npt.NDArray[np.float64] | None = None) -> float:
@@ -235,7 +235,7 @@ class BondPricer:
             raise ValueError(f"Neither 'discount_factors' nor 'spot' are provided.")
         return np.dot(cash_flow, discount[1:n + 1])
 
-    def calculate_amortized_price(self, valn_date: pd.Period, amort_rate: float) -> float:
+    def calculate_amortized_cost_price(self, valn_date: pd.Period, amort_rate: float) -> float:
         """
         Calculate amortized price using amortized rate.
 
@@ -257,12 +257,12 @@ class BondPricer:
         discount = factor ** time
         return np.dot(cash_flow, discount)
 
-    def lock_amortized_price(self, amort_rate: float, start_date: pd.Period | None = None,
-                             start_price: float | None = None) -> None:
+    def lock_amortized_cost_prices(self, amort_rate: float, start_date: pd.Period | None = None,
+                                   start_price: float | None = None) -> None:
         if start_date is None:
             start_date = self.cash_flow_gen.params.issue_date
             n = 0
-            start_price = self.calculate_amortized_price(start_date, amort_rate)
+            start_price = self.calculate_amortized_cost_price(start_date, amort_rate)
         else:
             n = (start_date - self.cash_flow_gen.params.issue_date).n
         if start_price is None:
@@ -278,20 +278,20 @@ class BondPricer:
         for i, cf in enumerate(cash_flow, n + 1):
             prices[i] = prices[i-1] * factor - cf
             interests[i] = prices[i-1] * factor_int
-        self._amortized_prices = prices
-        self._amortized_interests = interests
+        self._amortized_cost_prices = prices
+        self._amortized_cost_interests = interests
 
-    def get_amortized_price(self, ref_date: pd.Period) -> float:
-        if self._amortized_prices is None:
+    def get_amortized_cost_price(self, ref_date: pd.Period) -> float:
+        if self._amortized_cost_prices is None:
             return float('nan')
         n = (ref_date - self.cash_flow_gen.params.issue_date).n
-        return float(self._amortized_prices[n])
+        return float(self._amortized_cost_prices[n])
 
-    def get_amortized_interest(self, ref_date: pd.Period) -> float:
-        if self._amortized_interests is None:
+    def get_amortized_cost_interest(self, ref_date: pd.Period) -> float:
+        if self._amortized_cost_interests is None:
             return float('nan')
         n = (ref_date - self.cash_flow_gen.params.issue_date).n
-        return float(self._amortized_interests[n])
+        return float(self._amortized_cost_interests[n])
 
 
 class BondRiskCalculator:

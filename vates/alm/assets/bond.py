@@ -18,9 +18,9 @@ class Bond(BaseAsset):
 
     Attributes:
         _params (BondParameters): Bond parameters.
-        _mv_price_dirty (float): Market value price (dirty).
+        _market_price (float): Market value price (dirty).
         _extra_spread (float): Extra (or residual) spread applied on top of the yield curve.
-        _abv_price_dirty (float): Amortized book value price (dirty).
+        _amortized_cost_price (float): Amortized cost price (dirty).
         _amort_rate (float): Amortization rate.
         _yield_curve (YieldCurve): Yield curve.
         _default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
@@ -28,12 +28,13 @@ class Bond(BaseAsset):
         pricer (BondPricer): Bond pricer.
         risk_calc (BondRiskCalculator): Risk calculator.
     """
-    __slots__ = ('_qty', '_params', '_mv_price_dirty', '_abv_price_dirty', '_amort_rate', '_yield_curve', '_extra_spread',
+    __slots__ = ('_qty', '_params', '_market_price', '_amortized_cost_price', '_amort_rate', '_yield_curve', '_extra_spread',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest'
                  '_purchase_amount', '_sale_proceeds', 'cash_flow_gen', 'pricer', 'risk_calc', '_n_clone',
                  'tdv_qty_default', 'tdv_qty_maturity', 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_extra_spread',
-                 'tdv_coupon', 'tdv_principal', 'tdv_recovery', 'tdv_credit_loss', 'tdv_interest', 'tdv_mv_price', 'tdv_abv_price',
-                 'tdv_mv_bd', 'tdv_abv_bd', 'tdv_mv_ad', 'tdv_abv_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+                 'tdv_coupon', 'tdv_principal', 'tdv_recovery', 'tdv_credit_loss', 'tdv_interest', 'tdv_market_price',
+                 'tdv_amortized_cost_price',
+                 'tdv_market_value_bd', 'tdv_amortized_cost_bd', 'tdv_market_value_ad', 'tdv_amortized_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     
     def __init__(
@@ -44,8 +45,8 @@ class Bond(BaseAsset):
         coupon_rate: float,
         coupon_frequency: int,
         face_value: float,
-        mv_price: float,
-        abv_price: float,
+        market_price: float,
+        amortized_cost_price: float,
         amortization_rate: float,
         yield_curve: YieldCurve,
         extra_spread: float = 0.0,
@@ -76,8 +77,8 @@ class Bond(BaseAsset):
             coupon_frequency (int): Coupon frequency per year, [0, 1, 2, 4, 12].
             face_value (float): Face value of the bond.
             bond_cash_flow (BondCashFlow | None): Cash flow of the bond.
-            mv_price (float): Market value price (dirty value).
-            abv_price (float): Amortized book value price (dirty value).
+            market_price (float): Market price (dirty value).
+            amortized_cost_price (float): Amortized cost price (dirty value).
             amortization_rate (float): Amortization rate.
             yield_curve (YieldCurve): Yield curve.
             extra_spread (float): Extra spread applied on top of the yield curve.
@@ -95,9 +96,9 @@ class Bond(BaseAsset):
             coupon_frequency=coupon_frequency,
             face_value=face_value,
         )
-        self._mv_price_dirty: float = mv_price
+        self._market_price: float = market_price
         self._extra_spread: float = extra_spread
-        self._abv_price_dirty: float = abv_price
+        self._amortized_cost_price: float = amortized_cost_price
         self._amort_rate: float = amortization_rate
         self._yield_curve: YieldCurve = yield_curve
         self._default_risk: DefaultRisk | DefaultRiskParams | None = default_risk
@@ -115,20 +116,20 @@ class Bond(BaseAsset):
         self.cash_flow_gen = BondCashFlowGenerator(bond_params=self._params, bond_cash_flow=bond_cash_flow)
         self.pricer = BondPricer(self.cash_flow_gen)
         self.risk_calc = BondRiskCalculator(self.pricer)
-        self.pricer.lock_amortized_price(amort_rate=self.amortization_rate, start_date=self.period, start_price=self._abv_price_dirty)
+        self.pricer.lock_amortized_cost_prices(amort_rate=self.amortization_rate, start_date=self.period, start_price=self._amortized_cost_price)
 
         # validate profile price
-        if is_profile and not math.isclose(self._abv_price_dirty, self._mv_price_dirty, rel_tol=1e-6, abs_tol=1e-8):
-            ValueError(f"Profile bond {self.asset_id}: abv_price={self._abv_price_dirty:.4f} != "
-                       f"mv_price={self._mv_price_dirty:.4f}")
+        if is_profile and not math.isclose(self._amortized_cost_price, self._market_price, rel_tol=1e-6, abs_tol=1e-8):
+            ValueError(f"Profile bond {self.asset_id}: amortized_cost_price={self._amortized_cost_price:.4f} != "
+                       f"market_price={self._market_price:.4f}")
 
         if require_validation:
             calc_price = self._calculate_market_price()
-            if not math.isclose(self._mv_price_dirty, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                raise ValueError(f"Bond {asset_id} mv_price {self._mv_price_dirty:.4f} != calculated {calc_price:.4f}.")
-            calc_price = self.pricer.get_amortized_price(self.period)
-            if not math.isclose(self._abv_price_dirty, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                raise ValueError(f"Bond {asset_id} abv_price {self._abv_price_dirty:.4f} != calculated {calc_price:.4f}.")
+            if not math.isclose(self._market_price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
+                raise ValueError(f"Bond {asset_id} market_price {self._market_price:.4f} != calculated {calc_price:.4f}.")
+            calc_price = self.pricer.get_amortized_cost_price(self.period)
+            if not math.isclose(self._amortized_cost_price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
+                raise ValueError(f"Bond {asset_id} amortized_cost_price {self._amortized_cost_price:.4f} != calculated {calc_price:.4f}.")
 
         # Initialize TDepVariable
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='bond')
@@ -143,44 +144,44 @@ class Bond(BaseAsset):
         self.tdv_credit_loss: TDimVariable = create_tdv("credit_loss")
         self.tdv_interest: TDimVariable = create_tdv("interest")
         self.tdv_extra_spread: TDimVariable = create_tdv("extra_spread")
-        self.tdv_mv_price: TDimVariable = create_tdv("mv_price")
-        self.tdv_abv_price: TDimVariable = create_tdv("abv_price")
-        self.tdv_mv_bd: TDimVariable = create_tdv("mv_bd")
-        self.tdv_abv_bd: TDimVariable = create_tdv("abv_bd")
-        self.tdv_mv_ad: TDimVariable = create_tdv("mv_ad")
-        self.tdv_abv_ad: TDimVariable = create_tdv("abv_ad")
+        self.tdv_market_price: TDimVariable = create_tdv("market_price")
+        self.tdv_amortized_cost_price: TDimVariable = create_tdv("amortized_cost_price")
+        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
+        self.tdv_amortized_cost_bd: TDimVariable = create_tdv("amortized_cost_bd")
+        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
+        self.tdv_amortized_cost_ad: TDimVariable = create_tdv("amortized_cost_ad")
         self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
         self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
 
         t = self.time
         self.tdv_extra_spread[t] = self._extra_spread
-        self.tdv_mv_price[t] = self._mv_price_dirty
-        self.tdv_abv_price[t] = self._abv_price_dirty
+        self.tdv_market_price[t] = self._market_price
+        self.tdv_amortized_cost_price[t] = self._amortized_cost_price
         self.tdv_qty_ad[t] = self._qty
-        self.tdv_mv_ad[t] = self.mv_price * self._qty
-        self.tdv_abv_ad[t] = self.abv_price * self._qty
+        self.tdv_market_value_ad[t] = self.market_price * self._qty
+        self.tdv_amortized_cost_ad[t] = self.amortized_cost_price * self._qty
 
     @property
     def qty(self) -> float:
         return self._qty
 
     @property
-    def mv_price(self) -> float:
-        return self._mv_price_dirty
+    def market_price(self) -> float:
+        return self._market_price
 
     @property
-    def abv_price(self) -> float:
-        return self._abv_price_dirty
+    def amortized_cost_price(self) -> float:
+        return self._amortized_cost_price
 
     @property
     def market_value(self) -> float:
         """float: Market value of the bond asset."""
-        return self._mv_price_dirty * self._qty
+        return self._market_price * self._qty
 
     @property
-    def amortized_book_value(self) -> float:
-        """float: Amortized book value of the bond asset."""
-        return self._abv_price_dirty * self._qty
+    def amortized_cost(self) -> float:
+        """float: Amortized cost of the bond asset."""
+        return self._amortized_cost_price * self._qty
 
     @property
     def extra_spread(self) -> float:
@@ -223,7 +224,7 @@ class Bond(BaseAsset):
         else:
             spot = self._yield_curve.spot_rates + self._extra_spread
         return self.risk_calc.calculate_all_risk_metrics(
-            valn_date=self.period, market_price=self._mv_price_dirty, spot=spot, eff_dur_delta=eff_dur_delta)
+            valn_date=self.period, market_price=self._market_price, spot=spot, eff_dur_delta=eff_dur_delta)
 
     def _on_time_change(self) -> None:
         self._cash_flow = 0.0
@@ -249,8 +250,8 @@ class Bond(BaseAsset):
 
         if not self.is_alive("bop"):
             self._qty = 0
-            self._mv_price_dirty = 0
-            self._abv_price_dirty = 0
+            self._market_price = 0
+            self._amortized_cost_price = 0
             return
 
         if extra_spread is not None:
@@ -259,8 +260,8 @@ class Bond(BaseAsset):
         qty_st = self._qty
         coupon = self.cash_flow_gen.get_coupon(p)
         principal = self.cash_flow_gen.get_principal(p)
-        interest = self.pricer.get_amortized_interest(p)
-        abv_price = self.pricer.get_amortized_price(p)
+        interest = self.pricer.get_amortized_cost_interest(p)
+        amortized_cost_price = self.pricer.get_amortized_cost_price(p)
 
         if self._default_risk is None:
             mpd = 0
@@ -272,7 +273,7 @@ class Bond(BaseAsset):
             lgd = self._default_risk.loss_given_default
             if self._default_risk.pd_affects_decrement:
                 qty_default = qty_st * mpd
-                ead = abv_price + coupon + principal  # EAD (Exposure at Default), also equals abv_price_st + interest
+                ead = amortized_cost_price + coupon + principal  # EAD (Exposure at Default), also equals amortized_cost_price_st + interest
             else:
                 qty_default = 0
                 ead = coupon + principal
@@ -316,18 +317,18 @@ class Bond(BaseAsset):
         # store calculated results
         self._qty = qty
         self._cash_flow = self._coupon + self._principal + self._recovery
-        self._abv_price_dirty = abv_price
-        self._mv_price_dirty = self._calculate_market_price()
+        self._amortized_cost_price = amortized_cost_price
+        self._market_price = self._calculate_market_price()
 
         # Update arrays
         self.tdv_extra_spread[t] = self._extra_spread
-        self.tdv_mv_price[t] = self._mv_price_dirty
-        self.tdv_abv_price[t] = self._abv_price_dirty
+        self.tdv_market_price[t] = self._market_price
+        self.tdv_amortized_cost_price[t] = self._amortized_cost_price
         self.tdv_qty_bd[t] = self._qty
         self.tdv_qty_default[t] = qty_default
         self.tdv_qty_maturity[t] = qty_maturity
-        self.tdv_mv_bd[t] = self._mv_price_dirty * self._qty
-        self.tdv_abv_bd[t] = self._abv_price_dirty * self._qty
+        self.tdv_market_value_bd[t] = self._market_price * self._qty
+        self.tdv_amortized_cost_bd[t] = self._amortized_cost_price * self._qty
         self.tdv_coupon[t] = self._coupon
         self.tdv_principal[t] = self._principal
         self.tdv_recovery[t] = self._recovery
@@ -362,7 +363,7 @@ class Bond(BaseAsset):
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def credit_loss(self) -> float:
-        """float: Credit loss (amortized basis) in period, abv_bd(t) = abv_ad(t-1) + interest - cash_flow - credit_loss"""
+        """float: Credit loss (amortized basis) in period, amortized_cost(t) = amortized_cost(t-1) + interest - cash_flow - credit_loss"""
         return self._credit_loss
 
     @property
@@ -397,7 +398,7 @@ class Bond(BaseAsset):
         if proportion > 1: raise ValueError(f"{proportion=:.6f}: can not sell >100% proportion of existing bonds.")
         qty = self._qty * proportion
         self._qty -= qty
-        self._sale_proceeds += self._mv_price_dirty * qty
+        self._sale_proceeds += self._market_price * qty
 
     @transition(require_all=AssetPhase.PROFILE)
     def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self | None:
@@ -430,9 +431,9 @@ class Bond(BaseAsset):
             coupon_rate=self._params.coupon_rate,
             coupon_frequency=self._params.coupon_frequency,
             face_value=self._params.face_value,
-            mv_price=self._mv_price_dirty,
+            market_price=self._market_price,
             extra_spread=self._extra_spread,
-            abv_price=self._abv_price_dirty,
+            amortized_cost_price=self._amortized_cost_price,
             amortization_rate=self._amort_rate,
             yield_curve=self._yield_curve,
             attr_aliases=self._attr_aliases,
@@ -445,7 +446,7 @@ class Bond(BaseAsset):
             entry_date=self.period,
         )
         self._copy_dynamic_attrs_to(clone)
-        clone._purchase_amount = clone._mv_price_dirty * qty
+        clone._purchase_amount = clone._market_price * qty
         self._n_clone += 1
         return clone
 
@@ -466,8 +467,8 @@ class Bond(BaseAsset):
         """
         t = self.time
         self.tdv_qty_ad[t] = self._qty
-        self.tdv_mv_ad[t] = self.market_value
-        self.tdv_abv_ad[t] = self.amortized_book_value
+        self.tdv_market_value_ad[t] = self.market_value
+        self.tdv_amortized_cost_ad[t] = self.amortized_cost
         self.tdv_purchase_amount[t] = self._purchase_amount
         self.tdv_sale_proceeds[t] = self._sale_proceeds
 

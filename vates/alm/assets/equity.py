@@ -15,14 +15,15 @@ class Equity(BaseAsset):
 
     Attributes:
         _equity_index (EquityIndex): Associated equity index.
-        _mv (float): Market value of the equity asset.
-        _hist_cost (float): Cost basis of the equity asset.
+        _market_value (float): Market value of the equity asset.
+        _historical_cost (float): Cost basis of the equity asset.
         tdv_dividend (float): Dividend for the current period.
     """
-    __slots__ = ('_equity_index', '_mv', '_hist_cost', '_cash_flow', '_dividend',
+    __slots__ = ('_equity_index', '_market_value', '_historical_cost', '_cash_flow', '_dividend',
                  '_purchase_amount', '_sale_proceeds', '_n_clone',
-                 'tdv_cash_flow', 'tdv_dividend', 'tdv_mv_bd', 'tdv_mv_ad', 'tdv_hist_cost_bd',
-                 'tdv_hist_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+                 'tdv_cash_flow', 'tdv_dividend', 'tdv_market_value_bd', 'tdv_market_value_ad',
+                 'tdv_historical_cost_bd',
+                 'tdv_historical_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     def __init__(
         self,
@@ -54,8 +55,8 @@ class Equity(BaseAsset):
         super().__init__(model_engine=model_engine, asset_id=asset_id, is_profile=is_profile,
                          entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
         self._equity_index: EquityIndex = equity_index
-        self._mv: float = self._ensure_non_zero(market_value)
-        self._hist_cost: float = self._ensure_non_zero(historical_cost) if historical_cost is not None else self._mv
+        self._market_value: float = self._ensure_non_zero(market_value)
+        self._historical_cost: float = self._ensure_non_zero(historical_cost) if historical_cost is not None else self._market_value
         self._n_clone: int = 0
         self._dividend: float = 0.0
         self._cash_flow: float = 0.0
@@ -65,16 +66,16 @@ class Equity(BaseAsset):
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='equity')
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
         self.tdv_dividend: TDimVariable = create_tdv("dividend")
-        self.tdv_mv_bd: TDimVariable = create_tdv("mv_bd")
-        self.tdv_mv_ad: TDimVariable = create_tdv("mv_ad")
-        self.tdv_hist_cost_bd: TDimVariable = create_tdv("historical_cost_bd")
-        self.tdv_hist_cost_ad: TDimVariable = create_tdv("historical_cost_ad")
+        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
+        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
+        self.tdv_historical_cost_bd: TDimVariable = create_tdv("historical_cost_bd")
+        self.tdv_historical_cost_ad: TDimVariable = create_tdv("historical_cost_ad")
         self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
         self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
 
         t = self.time
-        self.tdv_mv_ad[t] = self._mv
-        self.tdv_hist_cost_ad[t] = self._hist_cost
+        self.tdv_market_value_ad[t] = self._market_value
+        self.tdv_historical_cost_ad[t] = self._historical_cost
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
         return True
@@ -90,15 +91,15 @@ class Equity(BaseAsset):
         """
         Roll the equity asset forward one period, updating value and dividend.
         """
-        self._dividend = self._mv * self._equity_index.dividend_yield
+        self._dividend = self._market_value * self._equity_index.dividend_yield
         self._cash_flow = self._dividend
-        self._mv = self._mv * (1 + self._equity_index.price_return)  # total return = price return + dividend yield
+        self._market_value = self._market_value * (1 + self._equity_index.price_return)  # total return = price return + dividend yield
 
         t = self.time
         self.tdv_dividend[t] = self._dividend
         self.tdv_cash_flow[t] = self._cash_flow
-        self.tdv_mv_bd[t] = self._mv
-        self.tdv_hist_cost_bd[t] = self._hist_cost
+        self.tdv_market_value_bd[t] = self._market_value
+        self.tdv_historical_cost_bd[t] = self._historical_cost
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
     def buy_proportion(self, proportion: float) -> None:
@@ -110,12 +111,12 @@ class Equity(BaseAsset):
         """
         if proportion < 0:
             warnings.warn(f"Buying equity '{self._asset_id}' with a negative proportion: {proportion:.4f}.")
-        amount = self._mv * proportion
+        amount = self._market_value * proportion
         self._purchase_amount += amount  # record the amount of money spent to buy (proportion of) the equity
-        self._mv += amount
-        self._mv = self._ensure_non_zero(self._mv)  # ensure that the value doesn't mathematically drop to zero
-        self._hist_cost += amount
-        self._hist_cost = self._ensure_non_zero(self._hist_cost)
+        self._market_value += amount
+        self._market_value = self._ensure_non_zero(self._market_value)  # ensure that the value doesn't mathematically drop to zero
+        self._historical_cost += amount
+        self._historical_cost = self._ensure_non_zero(self._historical_cost)
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
     def sell_proportion(self, proportion: float) -> None:
@@ -131,12 +132,12 @@ class Equity(BaseAsset):
         if not (0 < proportion <= 1):
             warnings.warn(f"Selling equity '{self._asset_id}' with a proportion: {proportion:.4f}, "
                           f"normally expected: 0 < proportion <=1.")
-        amount = self._mv * proportion
+        amount = self._market_value * proportion
         self._sale_proceeds += amount  # record the amount of money received from selling (proportion of) the equity
-        self._mv -= amount
-        self._mv = self._ensure_non_zero(self._mv)  # ensure that the value doesn't mathematically drop to zero
-        self._hist_cost *= (1 - proportion)  # Pro Rata
-        self._hist_cost = self._ensure_non_zero(self._hist_cost)
+        self._market_value -= amount
+        self._market_value = self._ensure_non_zero(self._market_value)  # ensure that the value doesn't mathematically drop to zero
+        self._historical_cost *= (1 - proportion)  # Pro Rata
+        self._historical_cost = self._ensure_non_zero(self._historical_cost)
 
     @property
     def purchase_amount(self) -> float:
@@ -163,7 +164,7 @@ class Equity(BaseAsset):
         if new_asset_id is None:
             new_asset_id = self.asset_id + ("" if self._n_clone == 0 else f"_{self._n_clone}")
 
-        amount = self._mv * scale
+        amount = self._market_value * scale
 
         clone = self.__class__(
             market_value=amount,
@@ -187,20 +188,20 @@ class Equity(BaseAsset):
         Update the equity asset after dealing.
         """
         t = self.time
-        self.tdv_mv_ad[t] = self._mv
-        self.tdv_hist_cost_ad[t] = self._hist_cost
+        self.tdv_market_value_ad[t] = self._market_value
+        self.tdv_historical_cost_ad[t] = self._historical_cost
         self.tdv_purchase_amount[t] = self._purchase_amount
         self.tdv_sale_proceeds[t] = self._sale_proceeds
 
     @property
     def market_value(self) -> float:
         """float: Market value of the equity asset."""
-        return self._mv
+        return self._market_value
 
     @property
     def historical_cost(self) -> float:
         """float: Historical cost of the equity asset."""
-        return self._hist_cost
+        return self._historical_cost
 
     @property
     @transition(require_all=AssetPhase.ROLLED)

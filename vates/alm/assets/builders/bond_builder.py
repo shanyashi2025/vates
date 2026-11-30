@@ -41,9 +41,9 @@ class BondBuilder:
         attr_aliases: Mapping[str, str] | None = None,
         bond_cash_flow: BondCashFlow | dict[str, np.ndarray] | None = None,
         coupon_rate: float = float("nan"),
-        abv_price: float = float("nan"),
+        amortized_cost_price: float = float("nan"),
         amortization_rate: float = float("nan"),
-        mv_price: float = float("nan"),
+        market_price: float = float("nan"),
         extra_spread: float = float("nan"),
         **kwargs
     ):
@@ -65,12 +65,12 @@ class BondBuilder:
             face_value (float | None): Face value of the bond.
             bond_cash_flow (BondCashFlow | dict[str, np.ndarray] | None): Cash flow of the bond.
             coupon_rate (float | None): Coupon rate.
-            mv_price (float | None): Market value price (dirty value).
+            market_price (float | None): Market price (dirty value).
             yield_curve (YieldCurve): Yield curve.
             extra_spread (float): Extra (or residual) spread applied on top of the yield curve. It may be specified for
                 profile bonds (usually 0), calibrated to the observed market price for existing bonds, or set to 0 for
                 risk-neutral valuation.
-            abv_price (float | None): Amortized book value price (dirty value).
+            amortized_cost_price (float | None): Amortized cost price (dirty value).
             amortization_rate (float | None): Amortization rate.
         """
         self.model_engine: ProjModelEngine = model_engine
@@ -97,9 +97,9 @@ class BondBuilder:
         self.entry_date: pd.Period | None = entry_date
 
         self.coupon_rate: float = coupon_rate
-        self.abv_price: float = abv_price
+        self.amortized_cost_price: float = amortized_cost_price
         self.amort_rate: float = amortization_rate
-        self.mv_price: float = mv_price
+        self.market_price: float = market_price
         self.extra_spread: float = extra_spread
         self.extra_kwargs: dict = kwargs
 
@@ -162,12 +162,12 @@ class BondBuilder:
 
     def calculate_amortization_rate(self) -> Self:
         """
-        Calibrate the amortization rate using the set amortized book value price.
+        Calibrate the amortization rate using the set amortized cost price.
         """
-        if math.isnan(self.abv_price):
-            raise ValueError('abv_price need to be set first.')
+        if math.isnan(self.amortized_cost_price):
+            raise ValueError('amortized_cost_price need to be set first.')
         self.amort_rate = solve_ytm(
-            target_pv=self.abv_price,
+            target_pv=self.amortized_cost_price,
             cash_flow=self._make_cash_flow(),
             freq=1 if self.coupon_frequency == 0 else self.coupon_frequency,  # 1 for zero coupon bond
             initial_guess=self.coupon_rate or 0.0
@@ -176,12 +176,12 @@ class BondBuilder:
 
     def calibrate_extra_spread(self) -> Self:
         """
-        Calibrate `extra_spread` so the modeled price matches `mv_price`.
+        Calibrate `extra_spread` so the modeled price matches `market_price`.
         """
-        if math.isnan(self.mv_price):
-            raise ValueError('mv_price need to be set first.')
+        if math.isnan(self.market_price):
+            raise ValueError('market_price need to be set first.')
         self.extra_spread = solve_z_spread(
-            target_pv=self.mv_price,
+            target_pv=self.market_price,
             cash_flow=self._make_cash_flow(),
             spot=self._make_spot_rates(plus=0.0)
         )
@@ -192,20 +192,20 @@ class BondBuilder:
         Calculate the market price using the current spread assumptions.
         """
         pricer = self._make_pricer()
-        self.mv_price = pricer.calculate_market_price(self.period, spot=self._make_spot_rates())
+        self.market_price = pricer.calculate_market_price(self.period, spot=self._make_spot_rates())
         return self
 
     def risk_neutralize(self) -> Self:
         """
         Set `extra_spread` to zero and scale cash flows to match the market price.
         """
-        if math.isnan(self.mv_price):
-            raise ValueError('mv_price need to be set first.')
+        if math.isnan(self.market_price):
+            raise ValueError('market_price need to be set first.')
         self.extra_spread = 0.0
         pricer = self._make_pricer()
         calc_price = pricer.calculate_market_price(self.period, spot=self._make_spot_rates())
-        scale = self.mv_price / calc_price
-        self.face_value *= scale  # scale face_value that makes mv_price
+        scale = self.market_price / calc_price
+        self.face_value *= scale  # scale face_value that makes market_price
         if self.bond_cash_flow is not None:
             self.bond_cash_flow = BondCashFlow(coupon=self.bond_cash_flow.coupon * scale,
                                                principal=self.bond_cash_flow.principal * scale)
@@ -226,15 +226,15 @@ class BondBuilder:
         """
         if isinstance(self.default_risk, DefaultRisk):
             raise ValueError(f"'{self.default_risk.default_risk_id}': 'DefaultRisk' object is not allowed to manually set parameters.")
-        if math.isnan(self.mv_price):
-            raise ValueError('mv_price need to be set first.')
+        if math.isnan(self.market_price):
+            raise ValueError('market_price need to be set first.')
         pricer = self._make_pricer()
-        comprehensive_spread = solve_z_spread(target_pv=self.mv_price, cash_flow=self._make_cash_flow(),
+        comprehensive_spread = solve_z_spread(target_pv=self.market_price, cash_flow=self._make_cash_flow(),
                                               spot=self._make_spot_rates(plus=0.0))
         net_spread = comprehensive_spread - credit_spread
         pv_cf = pricer.calculate_market_price(valn_date=self.period,
                                               spot=self._make_spot_rates(plus=net_spread))
-        mpd = 1 - self.mv_price / pv_cf  # makes (1 - mpd) * `pv_cf` @ `disc w/o credit` = mv
+        mpd = 1 - self.market_price / pv_cf  # makes (1 - mpd) * `pv_cf` @ `disc w/o credit` = mv
         self.default_risk = DefaultRiskParams(default_risk_id=self.asset_id, marginal_prob_of_default=mpd,
                                               loss_given_default=1.0, pd_affects_decrement=False)
         return self
@@ -277,15 +277,15 @@ class BondBuilder:
 
         # Validate required data
         if math.isnan(self.coupon_rate): raise ValueError("coupon_rate is not yet set.")
-        if math.isnan(self.mv_price): raise ValueError("mv_price is not yet set.")
-        if math.isnan(self.abv_price): raise ValueError("abv_price is not yet set.")
+        if math.isnan(self.market_price): raise ValueError("market_price is not yet set.")
+        if math.isnan(self.amortized_cost_price): raise ValueError("amortized_cost_price is not yet set.")
         if math.isnan(self.extra_spread): self.calibrate_extra_spread()
         if math.isnan(self.amort_rate): self.calculate_amortization_rate()
 
         # Validate initial price
-        if self.is_profile and not math.isclose(self.abv_price, self.mv_price, rel_tol=1e-6, abs_tol=1e-8):
-            raise ValueError(f'Bond {self.asset_id} at {self.period}: abv_price != mv_price at purchase, '
-                             f'abv={self.abv_price}, mv={self.mv_price}')
+        if self.is_profile and not math.isclose(self.amortized_cost_price, self.market_price, rel_tol=1e-6, abs_tol=1e-8):
+            raise ValueError(f'Bond {self.asset_id} at {self.period}: amortized_cost_price != market_price at purchase, '
+                             f'amortized_cost_price={self.amortized_cost_price}, market_price={self.market_price}')
 
         # Validate timing constraints
         if not self.is_profile and self.issue_date > self.period:
@@ -306,9 +306,9 @@ class BondBuilder:
             coupon_frequency=self.coupon_frequency,
             face_value=self.face_value,
             bond_cash_flow=self.bond_cash_flow,
-            mv_price=self.mv_price,
+            market_price=self.market_price,
             extra_spread=self.extra_spread,
-            abv_price=self.abv_price,
+            amortized_cost_price=self.amortized_cost_price,
             amortization_rate=self.amort_rate,
             yield_curve=self.yield_curve,
             default_risk=self.default_risk,

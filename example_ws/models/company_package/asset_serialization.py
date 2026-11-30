@@ -116,8 +116,8 @@ class BondRecord:
     maturity_date: pd.Period
     coupon_frequency: int
     face_value: float
-    mv_price_dirty: float
-    abv_price_dirty: float
+    market_price_dirty: float
+    amortized_cost_price_dirty: float
     base_yield_curve_id: str
     spread_id: str
     default_risk_id: str
@@ -161,9 +161,9 @@ class BondRecord:
                 coupon_frequency=params.coupon_frequency,
                 face_value=params.face_value,
                 bond_cash_flow_id=getattr(obj, 'bond_cash_flow_id', 'none'),
-                mv_price_dirty=obj.mv_price,
+                market_price_dirty=obj.market_price,
                 extra_spread=obj.extra_spread,
-                abv_price_dirty=obj.abv_price,
+                amortized_cost_price_dirty=obj.amortized_cost_price,
                 amortization_rate=obj.amortization_rate,
                 default_risk_id=getattr(obj, 'default_risk_id'),
                 entry_date=obj.entry_date,

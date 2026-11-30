@@ -30,8 +30,9 @@ class EquityOption(BaseAsset):
     """
     __slots__ = ('_qty', '_call_put', '_exercise_date', '_price', '_stock_price', '_strike_price', '_equity_index', '_n_clone',
                  '_index_return_kind', '_rf_curve', '_volatility', '_cash_flow', '_payoff', '_purchase_amount', '_sale_proceeds',
-                 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_payoff', 'tdv_stock_price', 'tdv_price', 'tdv_vol', 'tdv_q',
-                 'tdv_mv_bd', 'tdv_mv_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+                 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_payoff', 'tdv_stock_price', 'tdv_price',
+                 'tdv_volatility', 'tdv_q',
+                 'tdv_market_value_bd', 'tdv_market_value_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     def __init__(
         self,
@@ -113,21 +114,21 @@ class EquityOption(BaseAsset):
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
         self.tdv_payoff: TDimVariable = create_tdv("payoff")
         self.tdv_stock_price: TDimVariable = create_tdv("stock_price")
-        self.tdv_vol: TDimVariable = create_tdv("volatility")
+        self.tdv_volatility: TDimVariable = create_tdv("volatility")
         self.tdv_q: TDimVariable = create_tdv("q")
         self.tdv_price: TDimVariable = create_tdv("price")
-        self.tdv_mv_bd: TDimVariable = create_tdv("mv_bd")
-        self.tdv_mv_ad: TDimVariable = create_tdv("mv_ad")
+        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
+        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
         self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
         self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
 
         t = self.time
         self.tdv_qty_ad[t] = self._qty
         self.tdv_stock_price[t] = self._stock_price
-        self.tdv_vol[t] = self._volatility
+        self.tdv_volatility[t] = self._volatility
         self.tdv_q[t] = self._q
         self.tdv_price[t] = self._price
-        self.tdv_mv_ad[t] = self.market_value
+        self.tdv_market_value_ad[t] = self.market_value
 
     @property
     def qty(self) -> float:
@@ -203,10 +204,10 @@ class EquityOption(BaseAsset):
         self._cash_flow = self._payoff
         self.tdv_qty_bd[t] = self._qty
         self.tdv_stock_price[t] = self._stock_price
-        self.tdv_vol[t] = self._volatility
+        self.tdv_volatility[t] = self._volatility
         self.tdv_q[t] = self._q
         self.tdv_price[t] = self._price
-        self.tdv_mv_bd[t] = self._price * self._qty
+        self.tdv_market_value_bd[t] = self._price * self._qty
         self.tdv_cash_flow[t] = self._cash_flow
         self.tdv_payoff[t] = self._payoff
 
@@ -302,7 +303,7 @@ class EquityOption(BaseAsset):
         """
         t = self.time
         self.tdv_qty_ad[t] = self._qty
-        self.tdv_mv_ad[t] = self.market_value
+        self.tdv_market_value_ad[t] = self.market_value
         self.tdv_purchase_amount[t] = self._purchase_amount
         self.tdv_sale_proceeds[t] = self._sale_proceeds
 

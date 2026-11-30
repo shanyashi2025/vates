@@ -17,7 +17,7 @@ class Cash(BaseAsset):
 
     """
     __slots__ = ('_nominal', '_purchase_amount', '_sale_proceeds',
-                 'tdv_mv_bd', 'tdv_mv_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+                 'tdv_market_value_bd', 'tdv_market_value_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     def __init__(
         self,
@@ -47,12 +47,12 @@ class Cash(BaseAsset):
         self._sale_proceeds: float = 0.0
 
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='cash')
-        self.tdv_mv_bd: TDimVariable = create_tdv("mv_bd")
-        self.tdv_mv_ad: TDimVariable = create_tdv("mv_ad")
+        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
+        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
         self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
         self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
 
-        self.tdv_mv_ad[self.time] = self._nominal
+        self.tdv_market_value_ad[self.time] = self._nominal
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
         return True
@@ -72,7 +72,7 @@ class Cash(BaseAsset):
         """
         t = self.time
         self._nominal = self._nominal * (1 + rate_of_return)
-        self.tdv_mv_bd[t] = self._nominal
+        self.tdv_market_value_bd[t] = self._nominal
 
     def _adjust_nominal(self, amount: float) -> None:
         """
@@ -123,7 +123,7 @@ class Cash(BaseAsset):
         Update the cash asset after dealing.
         """
         t = self.time
-        self.tdv_mv_ad[t] = self.market_value
+        self.tdv_market_value_ad[t] = self.market_value
         self.tdv_purchase_amount[t] = self._purchase_amount
         self.tdv_sale_proceeds[t] = self._sale_proceeds
 
