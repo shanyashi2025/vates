@@ -11,9 +11,9 @@ except ImportError as e:
     raise ImportError(f"need to install `pyarrow` library (pip install pyarrow)") from e
 
 
-def fund_projection(model: ProjModelEngine, esg_params: dict, esg_filename: str, assets_df_dict: dict,
-                    liabs_df: pd.DataFrame, epl_df: pd.DataFrame, funds_df: pd.DataFrame,
-                    asset_allocation_groups_df: pd.DataFrame, asset_mix_df: pd.DataFrame):
+def project_funds(model: ProjModelEngine, esg_params: dict, esg_filename: str, assets_df_dict: dict,
+                  liabs_df: pd.DataFrame, epl_df: pd.DataFrame, funds_df: pd.DataFrame,
+                  asset_allocation_groups_df: pd.DataFrame, asset_mix_df: pd.DataFrame):
 
     t, p = model.time, model.period
     str_date = str(p.year * 100 + p.month)
@@ -101,7 +101,7 @@ def stoch_ec_mvl(simulations: str, start_year: int, start_month: int, end_year: 
         input_directories=input_directories,
         results_directory=results_directory
     )
-    stoch.bind_projection(fund_projection)
+    stoch.bind_projection(project_funds)
 
     df = stoch.read_csv("_file_names.csv", index_col="table")
     filename_dict = {idx: row[stoch.SCENARIO] for idx, row in df.iterrows()}

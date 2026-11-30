@@ -8,14 +8,7 @@ from vates.utils import KeyedArray
 from vates.finmath import convert_interest_rates, interpolate_interest_rates
 from vates.solvency.cn_cross2 import interest_risk_discount_curve
 
-from company_package import (
-    run_with_json_config,
-    load_file_df,
-    EconMaster,
-    AssetMaster,
-    MinCapUnit,
-    MinCapConsolidator
-)
+from company_package import run_with_json_config, load_file_df, EconMaster, AssetMaster, MinCapUnit, MinCapConsolidator
 
 
 @dataclass
@@ -178,7 +171,7 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
 
     # ==================================================================================================================
     @model.bind_projection
-    def cross_min_cap_projection(m: ProjModelEngine):
+    def project_cross_mc(m: ProjModelEngine):
         t, p = m.time, m.period
         econ_master.update()
         date_index = p.year * 100 + p.month

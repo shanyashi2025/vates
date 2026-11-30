@@ -9,7 +9,7 @@ try:
 except ImportError:
     has_scipy = False
 
-def assets_projection(model: ProjModelEngine, assets_df_dict: dict, econ_master: EconMaster):
+def project_assets(model: ProjModelEngine, assets_df_dict: dict, econ_master: EconMaster):
     econ_master.update()
     if model.time == 0:
         model.assets = AssetMaster.existing_from_df(assets_df_dict, model_engine=model, econ_master=econ_master).all
@@ -34,7 +34,7 @@ def asset_model(start_year: int, start_month: int, end_year: int, scenario: str,
         slug=slug,
         description=f"{description}, scenario: '{scenario}', from {start_year}/{start_month} to {end_year}/12."
     )
-    model.bind_projection(assets_projection)
+    model.bind_projection(project_assets)
     model.configure_run(
         start_year=start_year,
         start_month=start_month,

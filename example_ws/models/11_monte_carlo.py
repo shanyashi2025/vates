@@ -16,7 +16,7 @@ from vates import StochExecutor, ProjModelEngine, make_proj_variable
 from company_package import run_with_json_config, parse_int_list_from_str
 
 
-def port_monte_carlo_proj(model: ProjModelEngine, risk_free_rate, n_assets, mu, sigma, corr_matrix, portfolio_params):
+def project_portfolios(model: ProjModelEngine, risk_free_rate, n_assets, mu, sigma, corr_matrix, portfolio_params):
     m_rf_rate = (1 + risk_free_rate) ** (1/12) - 1
 
     t, p = model.time, model.period
@@ -98,7 +98,7 @@ def port_monte_carlo_stoch(simulations: str, start_year: int, start_month: int, 
         description=f"{description}, simulations: {simulations}, scenario: '{scenario}', "
                     f"from {start_year}/{start_month} to {end_year}/12."
     )
-    model.bind_projection(port_monte_carlo_proj)
+    model.bind_projection(project_portfolios)
     model.configure_run(
         simulations=parse_int_list_from_str(simulations),
         start_year=start_year,

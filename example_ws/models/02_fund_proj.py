@@ -46,7 +46,7 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
     aging_assets_output_config_df = file_df_dict.get("aging_assets_output_config")
 
     @model.bind_projection
-    def fund_projection(m: ProjModelEngine):
+    def project_funds(m: ProjModelEngine):
         t, p = m.time, m.period
         econ_master.update()
 

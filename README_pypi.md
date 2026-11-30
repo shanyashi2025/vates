@@ -16,7 +16,7 @@ The `ProjModelEngine` class is the projection model engine.
 
 - step 1: `ProjModelEngine`: initialize a model instance
 - step 2: `model.configure_run`: configure a run
-- step 3: `def < my_projection >`: define a function to perform projection calculations
+- step 3: `def < project >`: define a function to perform projection calculations
 - step 4: `model.bind_projection`: bind it to the model
 - step 5: `model.run`: run the model
 
@@ -27,7 +27,7 @@ model = ProjModelEngine(slug='my_model', description='example model')
 model.configure_run(start_year=2025, end_year=2026)
 
 @model.bind_projection
-def my_projection(m: ProjModelEngine):
+def project(m: ProjModelEngine):
     t = m.time
     p = m.period
     if t == 0:
@@ -71,7 +71,7 @@ const_var = ScalarVariable('const_var', owner="owner", group="group") @ model
 tdim_var = TDimVariable('tdim_var', owner="owner", group="group", max_t=model.MAX_T) @ model
 
 @model.bind_projection
-def my_projection(m: ProjModelEngine):
+def project(m: ProjModelEngine):
     t = m.time
     p = m.period
     if t == 0:
@@ -142,7 +142,7 @@ model.configure_run(start_year=2025, end_year=2026)
 obj = MyClass(model, "my_obj")
 
 @model.bind_projection
-def my_projection(m: ProjModelEngine):
+def project(m: ProjModelEngine):
     obj.check_time()
 
 model.run()
@@ -163,7 +163,6 @@ from vates import ProjModelEngine, TDimVariable, time_synchronized
 
 @time_synchronized("m")
 class Portfolio:
-
     time: int
 
     def __init__(self, m: ProjModelEngine, name: str, initial_value: float) -> None:
@@ -177,8 +176,8 @@ class Portfolio:
         self.account_value[t] = self.account_value[t - 1] * (1 + monthly_rate) + monthly_contribution
 
 
-def projection(m: ProjModelEngine, portfolio_name: str, initial_account_value: float, monthly_contribution: float,
-               annual_effective_rate: float) -> None:
+def project(m: ProjModelEngine, portfolio_name: str, initial_account_value: float, monthly_contribution: float,
+            annual_effective_rate: float) -> None:
     if m.time == 0:
         m.portfolio = Portfolio(m, name=portfolio_name, initial_value=initial_account_value)
     else:
@@ -187,24 +186,37 @@ def projection(m: ProjModelEngine, portfolio_name: str, initial_account_value: f
 
 
 def main() -> None:
-    model = ProjModelEngine(slug="first_projection", description="A simple monthly account-value projection")
-    model.configure_run(start_year=2025, start_month=12, end_year=2026, end_month=12)
-    model.bind_projection(projection)
+    model = ProjModelEngine(
+        slug="first_projection", 
+        description="A simple monthly account-value projection"
+    )
+    model.configure_run(
+        start_year=2025, 
+        start_month=12, 
+        end_year=2026, 
+        end_month=12
+    )
+    model.bind_projection(project)
     projection_kwargs = dict(
-        portfolio_name = "portfolio",
-        initial_account_value = 1_000.0,
-        annual_effective_rate = 0.03,
-        monthly_contribution = 100.0,
+        portfolio_name="portfolio",
+        initial_account_value=1_000.0,
+        annual_effective_rate=0.03,
+        monthly_contribution=100.0,
     )
     model.run(projection_kwargs=projection_kwargs)
 
     if not model.runlog["execution"]["success"]:
         raise RuntimeError("The projection run failed; see the run log for details.")
 
-    ending_value = model.proj_result(group="demo", owner="portfolio", variable="account_value", date="202612")
+    ending_value = model.proj_result(
+        group="demo", 
+        owner="portfolio", 
+        variable="account_value", 
+        date="202612"
+    )
     print(f"Ending account value at 2026-12: {ending_value:.2f}")  # 2246.41
 
-    
+
 if __name__ == "__main__":
     main()
 ```
@@ -216,7 +228,7 @@ The `StochExecutor` class is for stochastic model, multiprocessing is supported.
 Similarly,
 - step 1: `StochExecutor`: initialize a stochastic model instance
 - step 2: `model.configure_run`: configure a run
-- step 3: `def < my_projection >`: define a function to perform projection calculations (the bound function is executed 
+- step 3: `def < project >`: define a function to perform projection calculations (the bound function is executed 
   in worker processes, so it must be top-level/picklable)
 - step 4: `model.bind_projection`: bind it to the model
 - step 5: `model.run`: run the model
@@ -224,7 +236,7 @@ Similarly,
 ```python
 from vates import ProjModelEngine, StochExecutor
 
-def my_projection(m: ProjModelEngine):
+def project(m: ProjModelEngine):
     t = m.time
     if t == 0:
         print(f"simulation: {m.SIMULATION}")
@@ -232,7 +244,7 @@ def my_projection(m: ProjModelEngine):
 def stoch_model():
     model = StochExecutor(slug='my_stoch_model', description='example stochastic model')
     model.configure_run(start_year=2025, end_year=2026, simulations=list(range(1, 11)), max_workers=2)
-    model.bind_projection(my_projection)
+    model.bind_projection(project)
     model.run()
 
 if __name__ == '__main__':
