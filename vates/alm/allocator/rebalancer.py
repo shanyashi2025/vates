@@ -1,305 +1,152 @@
-import numpy as np
+import math
 import pandas as pd
-import uuid
 import warnings
-from typing import Literal, Any
 
 from vates._core import ProjModelEngine, time_synchronized, make_proj_variable
 from vates.global_conf import CheckMode, GLOBAL_CHECK_MODE
-from vates.alm.assets import BaseAsset, Cash
-from vates.alm.allocator._allocation_group import _AllocationGroup, AssetAllocationParams, TradeOrder, BuySellAction
-from vates.alm.allocator._enums import AssetDealingStrategy, AssetPurchaseMethod
+from vates.alm.assets import BaseAsset
 from vates.alm.allocator.unallocated_cash import UnallocatedCash
+from vates.alm._utils import ObjList
+
+_on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
 
 
-def _rebalance_alloc_groups(
-    groups: list[_AllocationGroup],
-    total_size: float,
-    check_mode: CheckMode,
-) -> None:
-    """Rebalance assets to match the target allocation.
+class _InvestGroup:
 
-    Args:
-        total_size (float): Total size for allocation, shall correspond to `asset_size_basis`.
-        check_mode (CheckMode): Check mode for validation against allocation.
+    __slots__ = ('target_size', 'size_basis', 'exist_assets', 'profile_assets', 'new_assets', 'exist_size',
+                 'new_size', 'proceeds',)
 
-    """
-    for ag in groups[:-1]:
-        if ag.dealing_strategy is AssetDealingStrategy.UNCONSTRAIN:
-            raise ValueError(f"'UNCONSTRAIN' allocation groups must be the last.")
-    has_uc_group: bool = groups[-1].dealing_strategy is AssetDealingStrategy.UNCONSTRAIN
+    def __init__(
+        self,
+        *,
+        size_basis: str,
+        target_size: float,
+        exist_assets: ObjList[BaseAsset] | list[BaseAsset] | None,
+        profile_assets: ObjList[BaseAsset] | list[BaseAsset] | None,
+    ):
+        self.size_basis: str = size_basis
+        self.target_size: float = target_size
+        if exist_assets is not None and not isinstance(exist_assets, list):
+            raise TypeError(f"Invalid type of 'exist_assets': {type(exist_assets)}, expected ('ObjList', 'list').")
+        if profile_assets is not None and not isinstance(profile_assets, list):
+            raise TypeError(f"Invalid type of 'profile_assets': {type(profile_assets)}, expected ('ObjList', 'list').")
+        self.exist_assets: ObjList[BaseAsset] = ObjList[BaseAsset](exist_assets or [])
+        self.profile_assets: ObjList[BaseAsset] = ObjList[BaseAsset](profile_assets or [])
+        self.new_assets: ObjList[BaseAsset] = ObjList[BaseAsset]()
+        self.exist_size: float = self.exist_assets.sum_attr(self.size_basis, on_undefined=_on_undefined)
+        self.new_size: float = 0.0
+        self.proceeds: float = 0.0
 
-    if has_uc_group:  # has unconstrained group
-        # --- step 1: process non-unconstrained groups in priority ---
-        for ag in groups:
-            if ag.dealing_strategy != AssetDealingStrategy.UNCONSTRAIN:
-                trade_order = _make_trade_order_on_preference(ag)
-                ag.execute_trade(trade_order, on_exception_raise=True)
-        # --- step 2: process unconstrained groups ---
-        _process_unconstrain_group(group=groups[-1], fill_size=total_size - sum(ag.current_size for ag in groups),
-                                   tolerance=max(abs(total_size * 1e-6), 0.01))
-    else:  # best effort
-        trade_orders = _make_trade_orders_on_best_effort(groups=groups, total_size=total_size)
-        for ag, trade_order in zip(groups, trade_orders):
-            ag.execute_trade(trade_order, on_exception_raise=True)
-
-    # --- validate if target allocations is satisfied ---
-    for ag in groups:
-        satisfied, ref_sizes = ag.is_allocation_satisfied()
-        if not satisfied:
-            msg = (f"{ag.name}: allocation is not satisfied; dealing strategy: {ag.dealing_strategy.name}; "
-                   f"purchase method: {ag.purchase_method.name}.")
-            if abs(total_size) > 1e-8:
-                curr, lower, upper = ag.current_size/total_size, ref_sizes[0]/total_size, ref_sizes[1]/total_size
-                msg += f" actual: {ag.current_size/total_size:.4%}; (lower, upper): ({lower:.4%}, {upper:.4%})"
-            if check_mode == CheckMode.ERROR:
-                raise ValueError(msg)
-            warnings.warn(msg)
-
-
-def _make_trade_order_on_preference(group: _AllocationGroup) -> TradeOrder:
-    strategy = group.dealing_strategy
-    exist_size = group.exist_size
-    prefer_size = group.preferred_size
-    if prefer_size is None:
-        raise ValueError(f"'{group.name}': 'preferred_size' is None.")
-    if strategy == AssetDealingStrategy.NO_TRADE:
-        if abs(prefer_size - exist_size) > 1e-8:
-            raise ValueError(f"'{group.name}': dealing strategy 'NO_TRADE' cannot buy/sell; preferred_size: {prefer_size:.2f} != "
-                             f"exist_size: {exist_size:.2f}.")
-        return TradeOrder(action=BuySellAction.PASS)
-    if strategy == AssetDealingStrategy.BUY_HOLD:
-        if prefer_size < exist_size and abs(prefer_size - exist_size) > 1e-8:
-            raise ValueError(f"'{group.name}': dealing strategy 'BUY_HOLD' cannot sell; preferred_size: {prefer_size:.2f} < "
-                             f"exist_size: {exist_size:.2f}.")
-    if prefer_size > group.current_size:  # buy
-        if group.purchase_method == AssetPurchaseMethod.SCALE_UP_EXISTING and abs(group.exist_size) < 1e-8:
-            return TradeOrder(action=BuySellAction.PASS)
-        if group.purchase_method == AssetPurchaseMethod.PURCHASE_PROFILE and abs(group.profile_size) < 1e-8:
-            return TradeOrder(action=BuySellAction.PASS)
-    return _make_trade_order_on_require_size(group=group, require_size=prefer_size)
-
-
-def _make_trade_orders_on_best_effort(groups: list[_AllocationGroup], total_size: float) -> list[TradeOrder]:
-    require_sizes = []
-    size_corridors = []
-    for g in groups:
-        strategy = g.dealing_strategy
-        exist_size = g.exist_size
-        prefer_size = g.preferred_size
-        lower, _, upper = g.size_triplet
-
-        if strategy == AssetDealingStrategy.UNCONSTRAIN:
-            raise ValueError(f"'{g.name}': unexpected 'UNCONSTRAIN'.")
-
-        if strategy == AssetDealingStrategy.NO_TRADE:
-            require_sizes.append(exist_size)
-            size_corridors.append((exist_size, exist_size))
-        elif strategy == AssetDealingStrategy.BUY_HOLD:
-            if prefer_size <= exist_size:  # to sell but not allowed
-                require_sizes.append(exist_size)
-                size_corridors.append((max(lower, exist_size), max(upper, exist_size)))
-            else:  # to buy
-                if g.purchase_method == AssetPurchaseMethod.SCALE_UP_EXISTING and abs(exist_size) < 1e-8:
-                    require_sizes.append(exist_size)
-                    size_corridors.append((exist_size, exist_size))
-                else:
-                    require_sizes.append(prefer_size)
-                    size_corridors.append((max(lower, exist_size), max(upper, exist_size)))
-        elif strategy == AssetDealingStrategy.BUY_SELL:
-            if prefer_size <= exist_size:  # to sell
-                require_sizes.append(prefer_size)
-                size_corridors.append((lower, upper))
-            else:  # to buy
-                if g.purchase_method == AssetPurchaseMethod.SCALE_UP_EXISTING and abs(exist_size) < 1e-8:
-                    require_sizes.append(exist_size)
-                    size_corridors.append((exist_size, exist_size))
-                else:
-                    require_sizes.append(prefer_size)
-                    size_corridors.append((lower, upper))
+    def rebalance(self, size_abs_tol: float = 0.0001, size_rel_tol: float = 0.0001, msg_head: str = "") -> None:
+        target_size, exist_size = self.target_size, self.exist_size
+        if math.isclose(exist_size, target_size, abs_tol=size_abs_tol, rel_tol=size_rel_tol):
+            return
+        if exist_size < target_size:
+            if len(self.profile_assets) == 0:
+                if abs(exist_size) < 1e-8:
+                    warnings.warn(f"{msg_head}: size of existing assets is zero, cannot scale.")
+                    return
+                self._buy_propn(propn=(target_size - exist_size) / exist_size)
+            else:
+                profile_size: float = self.profile_assets.sum_attr(self.size_basis, on_undefined=_on_undefined)
+                if abs(profile_size) < 1e-8:
+                    warnings.warn(f"{msg_head}: size of profile assets is zero, cannot scale.")
+                self._buy_profile(scale=(target_size - exist_size) / profile_size)
         else:
-            raise ValueError(f"Should never get here {strategy.name=}.")
+            if abs(exist_size) < 1e-8:
+                warnings.warn(f"{msg_head}: size of existing assets is zero, cannot scale.")
+            self._sell_propn(propn=(exist_size - target_size) / exist_size)
+        self.exist_size = self.exist_assets.sum_attr(self.size_basis, on_undefined=_on_undefined)
+        self.new_size = self.new_assets.sum_attr(self.size_basis, on_undefined=_on_undefined)
 
-    for i in range(1, len(groups) + 1):
-        size_excl_self = sum(require_sizes) - require_sizes[-i]
-        lower, upper = size_corridors[-i]
-        if size_excl_self + lower > total_size:
-            require_sizes[-i] = lower
-        elif size_excl_self + upper < total_size:
-            require_sizes[-i] = upper
-        else:  # lower <= total_size - front_size <= upper
-            require_sizes[-i] = total_size - size_excl_self
-            break  # size_excl_self + trial_sizes[-i] == total_size
+    def _sell_propn(self, propn: float) -> None:
+        proceeds = self.exist_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        for obj in self.exist_assets:
+            obj.sell_propn(propn=propn)
+        proceeds -= self.exist_assets.sum_attr("market_value", on_undefined=_on_undefined)  # mv_b/f - mv_a/f
+        self.proceeds += proceeds
 
-    return [_make_trade_order_on_require_size(group=g, require_size=s) for g, s in zip(groups, require_sizes)]
+    def _buy_propn(self, propn: float) -> None:
+        proceeds = self.exist_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        for obj in self.exist_assets:
+            obj.buy_propn(propn=propn)
+        proceeds -= self.exist_assets.sum_attr("market_value", on_undefined=_on_undefined)  # mv_b/f - mv_a/f
+        self.proceeds += proceeds
 
-def _make_trade_order_on_require_size(group: _AllocationGroup, require_size: float) -> TradeOrder:
-
-    strategy = group.dealing_strategy
-    purchase_method = group.purchase_method
-    current_size, exist_size, profile_size = group.current_size, group.exist_size, group.profile_size
-    if strategy == AssetDealingStrategy.NO_TRADE:
-        if abs(require_size - exist_size) > 1e-8:
-            warnings.warn(f"'{group.name}': dealing strategy 'NO_TRADE', can not rebalance to another size; "
-                          f"require={require_size:,.2f}; exist={exist_size:,.2f}.")
-            return TradeOrder(action=BuySellAction.EXCEPTION)
-        return TradeOrder(action=BuySellAction.PASS)
-
-    def _make_buy_order(_name: str, _purchase_method: AssetPurchaseMethod, _require_size: float, _current_size: float,
-                        _exist_size: float, _profile_size: float) -> TradeOrder:
-        if _purchase_method == AssetPurchaseMethod.SCALE_UP_EXISTING:
-            if abs(_exist_size) < 1e-8:
-                warnings.warn(f"'{_name}': 'SCALE_UP_EXISTING', exist_size = 0.")
-                return TradeOrder(action=BuySellAction.EXCEPTION)
-            return TradeOrder(action=BuySellAction.BUY_EXIST, arg=(_require_size - _current_size) / _exist_size)
-        elif _purchase_method == AssetPurchaseMethod.PURCHASE_PROFILE:
-            if abs(_profile_size) < 1e-8:
-                warnings.warn(f"'{_name}': 'PURCHASE_PROFILE', profile_size = 0.")
-                return TradeOrder(action=BuySellAction.EXCEPTION)
-            return TradeOrder(action=BuySellAction.BUY_PROFILE, arg=(_require_size - _current_size) / _profile_size)
-        else:
-            warnings.warn(f"'{_name}': invalid purchase method '{_purchase_method}'.")
-            return TradeOrder(action=BuySellAction.EXCEPTION)
-
-    if strategy == AssetDealingStrategy.BUY_HOLD:
-        if require_size <= exist_size:
-            if abs(require_size - exist_size) > 1e-8:
-                warnings.warn(f"'{group.name}': dealing strategy 'BUY_HOLD', can not sell; "
-                              f"require={require_size:,.2f}; exist={exist_size:,.2f}.")
-                return TradeOrder(action=BuySellAction.EXCEPTION)
-            return TradeOrder(action=BuySellAction.PASS)
-        return _make_buy_order(_name=group.name, _purchase_method=purchase_method, _require_size=require_size,
-                               _current_size=current_size, _exist_size=exist_size, _profile_size=profile_size)
-    elif strategy == AssetDealingStrategy.BUY_SELL:
-        if require_size == current_size:
-            return TradeOrder(action=BuySellAction.PASS)
-        elif require_size < current_size:
-            return TradeOrder(action=BuySellAction.SELL, arg=(current_size - require_size) / exist_size)
-        else:
-            return _make_buy_order(_name=group.name, _purchase_method=purchase_method, _require_size=require_size,
-                                   _current_size=current_size, _exist_size=exist_size, _profile_size=profile_size)
-    else:
-        warnings.warn(f"{group.name}: invalid dealing strategy: {strategy}")
-        return TradeOrder(action=BuySellAction.EXCEPTION)
-
-
-def _make_sorted_alloc_groups(
-    *,
-    exist_assets: list[BaseAsset],
-    profile_assets: list[BaseAsset] | None,
-    total_size: float,
-    asset_size_basis: str,
-    allocation_group_attr_name: str,
-    allocation_group_params: dict[str, AssetAllocationParams],
-) -> list[_AllocationGroup]:
-    ag_kwargs: dict[str, dict[str, Any]] = {}
-    for name, params in allocation_group_params.items():
-        if name in ag_kwargs:
-            raise KeyError(f"Duplicate allocation group name: '{name}'.")
-        ag_kwargs[name] = {
-            "dealing_strategy": params.dealing_strategy,
-            "weight_triplet": params.weight_triplet,
-            "rebalance_preference": params.rebalance_preference,
-            "purchase_method": params.purchase_method,
-            "priority": params.priority,
-            "total_size": total_size,
-            "size_basis": asset_size_basis,
-            "exist_assets": [],
-            "profile_assets": [],
-        }
-
-    for asset in exist_assets:
-        name: str | None = getattr(asset, allocation_group_attr_name, None)
-        if name is not None and name in ag_kwargs:
-            ag_kwargs[name]["exist_assets"].append(asset)
-
-    for asset in profile_assets or []:
-        name: str | None = getattr(asset, allocation_group_attr_name, None)
-        if name is not None and name in ag_kwargs:
-            ag_kwargs[name]["profile_assets"].append(asset)
-
-    groups: list[_AllocationGroup] = [_AllocationGroup(name=key, **val) for key, val in ag_kwargs.items()]
-    groups.sort(key=lambda x: x.priority)
-
-    return groups
-
-
-def _process_unconstrain_group(group: _AllocationGroup, fill_size: float, tolerance: float) -> None:
-    if group.dealing_strategy != AssetDealingStrategy.UNCONSTRAIN:
-        raise ValueError(f"'{group.name}': invalid strategy '{group.dealing_strategy}', expected 'UNCONSTRAIN'.")
-
-    if abs(fill_size) <= tolerance:
-        return
-
-    if fill_size > 0 and group.purchase_method == AssetPurchaseMethod.PURCHASE_PROFILE:
-        trade_order = TradeOrder(action=BuySellAction.BUY_PROFILE, arg=fill_size / group.profile_size)
-    elif group.exist_size == 0:
-        # This would be very edge case when unconstrained group (usually cash) total balance happens to be zero.
-        # Utilize cash asset to safely proceed
-        _fallback_cash: Cash | None = None
-        for asset in group.exist:
-            if isinstance(asset, Cash) and asset.is_alive("eop"):
-                _fallback_cash = asset
-                break
-        if _fallback_cash is not None:
-            _fallback_cash += fill_size
-        else:
-            warnings.warn(f"No cash asset in 'UNCONSTRAIN' group is available for scaling.")
-        return  # early return
-    elif fill_size > 0:  # buy
-        if group.purchase_method == AssetPurchaseMethod.SCALE_UP_EXISTING:
-            trade_order = TradeOrder(action=BuySellAction.BUY_EXIST, arg=fill_size / group.exist_size)
-        else:  # PURCHASE_PROFILE is processed above
-            raise ValueError(f"{group.name}: invalid purchase method {group.purchase_method} for 'UNCONSTRAIN'.")
-    else:  # sell
-        trade_order = TradeOrder(action=BuySellAction.SELL, arg=-fill_size / group.exist_size)
-    group.execute_trade(trade_order, on_exception_raise=True)
+    def _buy_profile(self, scale: float) -> None:
+        for obj in self.profile_assets:
+            new_obj = obj.buy_profile(scale=scale)
+            if new_obj is not None:  # if not alive, `None` will be return
+                self.new_assets.append(new_obj)  # append to list
+        self.proceeds -= self.new_assets.sum_attr("market_value", on_undefined=_on_undefined)
 
 
 @time_synchronized("model_engine")
 class Rebalancer:
     """Manages asset allocation and rebalancing for a fund.
 
-    Groups assets by allocation group and applies rebalance policy to sell/buy
+    Groups assets by invest group and applies rebalance policy to sell/buy
     or scale exposure to meet target allocations with tolerances.
 
     """
     time: int          # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period  # for type hint only, will be injected by decorator `time_synchronized`
 
-    __slots__ = ('__weakref__', 'time', 'period', 'name', 'group_names',
-                 'tdv_fund_size', 'tdv_ag_size_bd', 'tdv_ag_size_ad', 'tdv_ag_wgt_pc_bd', 'tdv_ag_wgt_pc_ad',)
+    __slots__ = ('__weakref__', 'time', 'period', 'name', 'invest_group_attr_name', 'invest_group_keys', 'size_bases', 'max_epoch', 'epoch',
+                 'tdv_tot_size', 'tdv_size_bd', 'tdv_size_ad', 'tdv_wgt_pc_bd', 'tdv_wgt_pc_ad',
+                 'tdv_tot_size_ep', 'tdv_size_ep', 'tdv_wgt_pc_ep')
 
     def __init__(
         self,
-        name: str | None = None,
+        name: str,
         *,
         model_engine: ProjModelEngine | None = None,
-        allocation_group_names: list[str]
+        invest_group_attr_name: str,
+        invest_group_keys: list[str] | tuple[str, ...],
+        size_bases: list[str] | tuple[str, ...],
+        max_epoch: int = 0
     ):
-        self.name: str = name or str(uuid.uuid4())
-        self.group_names: tuple[str, ...] = tuple(allocation_group_names)
+        """
+        Args:
+            name (str): Name.
+            model_engine (ProjModelEngine | None): Projection engine used to synchronize time and create output variables.
+            invest_group_attr_name (str): Named attribute for investment group.
+            invest_group_keys (list[str]): Keys of investment groups.
+            size_bases (list[str]): List of asset size bases.
+            max_epoch (int): Max epoch to be recorded, defaults to 0.
+        """
+        self.name: str = name
+        self.invest_group_attr_name: str = invest_group_attr_name
+        self.invest_group_keys: tuple[str, ...] = tuple(invest_group_keys)
+        self.size_bases: tuple[str, ...] = tuple(size_bases)
+        self.max_epoch: int = max_epoch
+        self.epoch: int = 0
 
-        tdv_kwargs = {"model_engine": model_engine, "owner": self.name, "group": 'rebalance'}
-        self.tdv_fund_size = make_proj_variable("fund_size", **tdv_kwargs)
-        tdv_kwargs = {"model_engine": model_engine, "owner": self.name, "group": 'rebalance', 'dims': [self.group_names]}
-        self.tdv_ag_size_bd = make_proj_variable("size_bd", **tdv_kwargs)
-        self.tdv_ag_size_ad = make_proj_variable("size_ad", **tdv_kwargs)
-        self.tdv_ag_wgt_pc_bd = make_proj_variable("%weight_bd", **tdv_kwargs)
-        self.tdv_ag_wgt_pc_ad = make_proj_variable("%weight_ad", **tdv_kwargs)
+        kwargs = {"model_engine": model_engine, "owner": name, "group": "rebalance"}
+        self.tdv_tot_size = make_proj_variable("total_size", **kwargs, dims=[self.size_bases])
+        self.tdv_size_bd = make_proj_variable("size_bd", **kwargs, dims=[self.invest_group_keys])
+        self.tdv_size_ad = make_proj_variable("size_ad", **kwargs, dims=[self.invest_group_keys])
+        self.tdv_wgt_pc_bd = make_proj_variable("%weight_bd", **kwargs, dims=[self.invest_group_keys])
+        self.tdv_wgt_pc_ad = make_proj_variable("%weight_ad", **kwargs, dims=[self.invest_group_keys])
+        if self.max_epoch > 0:
+            epochs = tuple(range(1, self.max_epoch + 1))
+            self.tdv_tot_size_ep = make_proj_variable("total_size", **kwargs, dims=[epochs, self.size_bases])
+            self.tdv_size_ep = make_proj_variable("size", **kwargs, dims=[epochs, ("bd", "ad"), self.invest_group_keys])
+            self.tdv_wgt_pc_ep = make_proj_variable("%weight", **kwargs, dims=[epochs, ("bd", "ad"), self.invest_group_keys])
 
-    def __call__(
+    def _on_time_change(self) -> None:
+        self.epoch = 0
+
+    def rebalance(
         self,
         exist_assets: list[BaseAsset],
         *,
+        target_size_dict: dict[str, tuple[str, float]],
         unallocated_cash: UnallocatedCash | None = None,
         profile_assets: list[BaseAsset] | None = None,
-        total_size: float,
-        asset_size_basis: str,
-        allocation_group_attr_name: str = "allocation_group",
-        allocation_group_params: dict[str, AssetAllocationParams],
-        min_size_tol: float = 0.0001,
-        on_negative_size: Literal["zero", "pass", "as_is"] = "zero",
+        total_size_dict: dict[str, float] | None,
+        size_abs_tol: float = 0.0001,
+        size_rel_tol: float = 0.0001,
         check_mode: CheckMode = GLOBAL_CHECK_MODE,
         **kwargs
     ) -> float:
@@ -308,13 +155,11 @@ class Rebalancer:
         Args:
             exist_assets (list[BaseAsset]): List of assets to be rebalanced.
             unallocated_cash (UnallocatedCash | None): Unallocated cash object.
-            profile_assets (list[Asset] | None): Profile assets for reference.
-            total_size (float): Total size for allocation, shall correspond to `asset_size_basis`.
-            asset_size_basis (str): Asset reporting basis for sizing (e.g. FAV or BSV).
-            allocation_group_attr_name (str): Named attribute for asset allocation group, defaults to "allocation_group".
-            allocation_group_params (dict[str, AssetAllocationGroupParams]): Parameters for each allocation group.
-            min_size_tol (float): Tolerance of minimum size, normally to prevent ZeroDivisionError; defaults to 0.0001.
-            on_negative_size (Literal["zero", "pass", "as_is"]): When size is negative; defaults to "zero".
+            profile_assets (list[BaseAsset] | None): Profile assets for reference.
+            target_size_dict: (dict[str, tuple[str, float]]): Dict of target size, {group_key: (size_basis, target_size)}
+            total_size_dict (dict[str, float]): Dict of total size for allocation, {size_basis, total_size}.
+            size_abs_tol (float): Absolute tolerance for sizing, defaults to 0.0001.
+            size_rel_tol (float): Relative tolerance for sizing, defaults to 0.0001.
             check_mode (CheckMode): Check mode for validation against allocation, defaults to `GLOBAL_CHECK_MODE`.
 
         Returns:
@@ -322,52 +167,80 @@ class Rebalancer:
                 the cash holder is updated and the return value is 0.0.
 
         """
-        t, p = self.time, self.period
-        if total_size < 0.0:
-            if on_negative_size == "pass":
-                return 0.0
-            elif on_negative_size == "as_is":
-                pass
-            else:  # on_negative_size == "zero":
-                warnings.warn(f'{p} {self.name}: negative fund size ({total_size:.2f}) will be treated as zero, and '
-                              'all existing assets will be sold to rebalance.')
-                total_size = max(total_size, min_size_tol)
-        total_size = -max(total_size, min_size_tol) if total_size < 0.0 else max(total_size, min_size_tol)  # to prevent ZeroDivisionError
+        t = self.time
+        self.epoch += 1
+        epoch_idx: int | None = (self.epoch - 1) if self.epoch <= self.max_epoch else None
 
-        groups: list[_AllocationGroup] = _make_sorted_alloc_groups(
-            exist_assets=exist_assets,
-            profile_assets=profile_assets,
-            total_size=total_size,
-            asset_size_basis=asset_size_basis,
-            allocation_group_attr_name=allocation_group_attr_name,
-            allocation_group_params=allocation_group_params,
-        )
+        total_size_dict = total_size_dict or {}
+        for key, val in total_size_dict.items():
+            if key in self.size_bases:
+                group_idx = self.size_bases.index(key)
+                self.tdv_tot_size[t][group_idx] = val
+                if epoch_idx is not None:
+                    self.tdv_tot_size_ep[t][epoch_idx, group_idx] = val
 
-        self.tdv_fund_size[t] = total_size
-        tdv_dim_indices: list[int | None] = self._make_tdv_dim_indices(groups=groups)
-        sizes = [groups[i].current_size if i is not None else 0.0 for i in tdv_dim_indices]
-        self.tdv_ag_size_bd[t] = np.array(sizes)
-        self.tdv_ag_wgt_pc_bd[t] = np.array([v / total_size for v in sizes]) * 100
+        invest_groups: dict[str, _InvestGroup] = self._make_invest_groups(target_size_dict=target_size_dict,
+                                                                          exist_assets=exist_assets,
+                                                                          profile_assets=profile_assets)
+        sum_proceeds = 0.0
+        for key, group in invest_groups.items():
+            group_idx: int | None = self.invest_group_keys.index(key) if key in self.invest_group_keys else None
+            tot_size = total_size_dict.get(group.size_basis, float("nan"))
+            size = group.exist_size
 
-        _rebalance_alloc_groups(groups=groups, total_size=total_size, check_mode=check_mode)
+            if group_idx is not None:
+                wgt_pc = size / tot_size * 100
+                self.tdv_size_bd[t][group_idx] = size
+                self.tdv_wgt_pc_bd[t][group_idx] = wgt_pc
+                if epoch_idx is not None:
+                    self.tdv_size_ep[t][epoch_idx, 0, group_idx] = size
+                    self.tdv_wgt_pc_ep[t][epoch_idx, 0, group_idx] = wgt_pc
 
-        _unalloc_cash = unallocated_cash or UnallocatedCash()
-        for ag in groups:
-            exist_assets.extend(ag.staged)
-            _unalloc_cash += ag.take_out_free_proceeds()
+            group.rebalance(size_abs_tol=size_abs_tol, size_rel_tol=size_rel_tol, msg_head=f"{self.name}:{key}")
+            exist_assets.extend(group.new_assets)  # update the list to include new asset objects
+            sum_proceeds += group.proceeds
+            size = group.exist_size + group.new_size
 
-        sizes = [groups[i].current_size if i is not None else 0.0 for i in tdv_dim_indices]
-        self.tdv_ag_size_ad[t] = np.array(sizes)
-        self.tdv_ag_wgt_pc_ad[t] = np.array([v / total_size for v in sizes]) * 100
+            if not math.isclose(size, group.target_size, rel_tol=size_abs_tol, abs_tol=size_abs_tol):
+                msg = f"time {t}, invest group '{key}': not satisfy target: {group.target_size}; actual: {size}."
+                if check_mode == CheckMode.ERROR:
+                    raise ValueError(msg)
+                warnings.warn(msg)
 
-        return 0.0 if unallocated_cash is not None else _unalloc_cash.balance
+            if group_idx is not None:
+                wgt_pc = size / tot_size * 100
+                self.tdv_size_ad[t][group_idx] = size
+                self.tdv_wgt_pc_ad[t][group_idx] = wgt_pc
+                if epoch_idx is not None:
+                    self.tdv_size_ep[t][epoch_idx, 1, group_idx] = size
+                    self.tdv_wgt_pc_ep[t][epoch_idx, 1, group_idx] = wgt_pc
 
-    def _make_tdv_dim_indices(self, groups: list[_AllocationGroup]) -> list[int | None]:
-        tdv_dim_indices: list[int | None] = [None] * len(self.group_names)
-        for i, ag in enumerate(groups):
-            name = ag.name
-            if name in self.group_names:
-                tdv_dim_indices[self.group_names.index(name)] = i
-            else:
-                warnings.warn(f"Key '{name}' in 'allocation_group_params' doesn't match 'allocation_group_names'.")
-        return tdv_dim_indices
+        if unallocated_cash is not None:
+            unallocated_cash += sum_proceeds
+            return 0.0
+        else:
+            return sum_proceeds
+
+    def _make_invest_groups(self, *, target_size_dict: dict[str, tuple[str, float]],
+                            exist_assets: list[BaseAsset], profile_assets: list[BaseAsset] | None = None
+                            ) -> dict[str, _InvestGroup]:
+        keys: list[str] = list(target_size_dict.keys())
+        exist_assets_dict: dict[str, list[BaseAsset]] = self._make_assets_dict(exist_assets, keys)
+        profile_assets_dict: dict[str, list[BaseAsset]] = self._make_assets_dict(profile_assets, keys)
+        res: dict[str, _InvestGroup] = {}
+        for key, (size_basis, target_size) in target_size_dict.items():
+            res[key] = _InvestGroup(size_basis=size_basis, target_size=target_size,
+                                    exist_assets=exist_assets_dict.get(key, None),
+                                    profile_assets=profile_assets_dict.get(key, None))
+        return res
+
+    def _make_assets_dict(self, assets: list[BaseAsset] | None, keys: list[str]) -> dict[str, list[BaseAsset]]:
+        res: dict[str, list[BaseAsset]] = {key: [] for key in keys}
+        for obj in (assets or []):
+            key: str | None = getattr(obj, self.invest_group_attr_name, None)
+            if key is not None and key in res:
+                res[key].append(obj)
+        return res
+
+    def __call__(self, *args, **kwargs) -> float:
+        return self.rebalance(*args, **kwargs)

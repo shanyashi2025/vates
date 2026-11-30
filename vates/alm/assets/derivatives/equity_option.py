@@ -210,7 +210,7 @@ class EquityOption(BaseAsset):
         self.tdv_cash_flow[t] = self._cash_flow
         self.tdv_payoff[t] = self._payoff
 
-    def get_greeks(self) -> dict:
+    def get_greeks(self) -> dict[str, float]:
         """
         Get greeks for the equity option.
 
@@ -244,6 +244,8 @@ class EquityOption(BaseAsset):
         Raises:
             ValueError: If propn is negative.
         """
+        if not self.is_alive("eop"):
+            return
         if not (0 < propn <=1):
             warnings.warn(f"Buying proportion {propn:.4f} of an existing equity option '{self._asset_id}', "
                           f"normally expected: 0 < proportion <=1.")
@@ -252,7 +254,7 @@ class EquityOption(BaseAsset):
         self._sale_proceeds += self._price * qty
 
     @transition(require_all=AssetPhase.PROFILE)
-    def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self:
+    def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self | None:
         """
         Scale the equity option profile by a factor, positive/negative scale represents long/short.
 
@@ -260,6 +262,8 @@ class EquityOption(BaseAsset):
             scale (float): Scaling factor.
             new_asset_id (str): Asset id for new asset.
         """
+        if not self.is_alive("eop"):
+            return None
         if not self._is_profile:
             raise ValueError("This equity option object is not a profile.")
 

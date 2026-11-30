@@ -157,7 +157,7 @@ class AssetMaster:
         if df_dict.get(name := 'assets_bond', None) is not None:
             bond_ls = cls.build_assets_bond_from_df(
                 model_engine=model_engine, df=df_dict[name].copy(), fund_id=fund_id, econ_master=econ_master,
-                provided_cash_flow_df= df_dict.get('bond_cash_flow', None))
+                bond_cash_flow_df= df_dict.get('bond_cash_flow', None))
         else:
             bond_ls = []
         if df_dict.get(name := 'assets_equity_option', None) is not None:
@@ -262,7 +262,7 @@ class AssetMaster:
         *,
         model_engine: ProjModelEngine,
         fund_id: str | None,
-        provided_cash_flow_df: pd.DataFrame | None = None,
+        bond_cash_flow_df: pd.DataFrame | None = None,
         econ_master: EconMaster,
     ) -> list:
         """
@@ -272,7 +272,7 @@ class AssetMaster:
             model_engine: Model object.
             df (pd.DataFrame): DataFrame containing bond asset data.
             fund_id (str | None): Fund id to filter the df, or None.
-            provided_cash_flow_df (pd.DataFrame): DataFrame of provided cash flow.
+            bond_cash_flow_df (pd.DataFrame): DataFrame of bond cash flow.
             econ_master (EconMaster): EconMaster object
 
         Returns:
@@ -294,7 +294,7 @@ class AssetMaster:
         for rec in records:
             bond_cash_flow = cls.match_bond_cash_flow(
                 bond_cash_flow_id=rec.bond_cash_flow_id,
-                df=provided_cash_flow_df,
+                df=bond_cash_flow_df,
                 n_months = (rec.maturity_date - rec.issue_date).n,
             )
 

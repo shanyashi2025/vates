@@ -42,7 +42,7 @@ class Bond(BaseAsset):
         issue_date: pd.Period,
         maturity_date: pd.Period,
         coupon_rate: float,
-        coupon_freq: int,
+        coupon_frequency: int,
         face_value: float,
         mv_price: float,
         abv_price: float,
@@ -73,7 +73,7 @@ class Bond(BaseAsset):
             issue_date (pd.Period): Issue date of the bond.
             maturity_date (pd.Period): Maturity date of the bond.
             coupon_rate (float): Coupon rate.
-            coupon_freq (int): Coupon frequency per year, [0, 1, 2, 4, 12].
+            coupon_frequency (int): Coupon frequency per year, [0, 1, 2, 4, 12].
             face_value (float): Face value of the bond.
             bond_cash_flow (BondCashFlow | None): Cash flow of the bond.
             mv_price (float): Market value price (dirty value).
@@ -92,7 +92,7 @@ class Bond(BaseAsset):
             issue_date=issue_date,
             maturity_date=maturity_date,
             coupon_rate=coupon_rate,
-            coupon_freq=coupon_freq,
+            coupon_frequency=coupon_frequency,
             face_value=face_value,
         )
         self._mv_price_dirty: float = mv_price
@@ -206,7 +206,7 @@ class Bond(BaseAsset):
         return (self._params.issue_date <= self.period < self._params.maturity_date) if at == "eop" else (
                 self._params.issue_date < self.period <= self._params.maturity_date)
 
-    def _calculate_mv_price(self) -> float:
+    def _calculate_market_price(self) -> float:
         if math.isclose(self.extra_spread, 0.0):
             return self.pricer.calculate_market_price(self.period, discount=self._yield_curve.discount_factors)
         return self.pricer.calculate_market_price(self.period, spot=self._yield_curve.spot_rates + self._extra_spread)
@@ -317,7 +317,7 @@ class Bond(BaseAsset):
         self._qty = qty
         self._cash_flow = self._coupon + self._principal + self._recovery
         self._abv_price_dirty = abv_price
-        self._mv_price_dirty = self._calculate_mv_price()
+        self._mv_price_dirty = self._calculate_market_price()
 
         # Update arrays
         self.tdv_extra_spread[t] = self._extra_spread
@@ -391,6 +391,8 @@ class Bond(BaseAsset):
         Raises:
             ValueError: If propn is negative.
         """
+        if not self.is_alive("eop"):
+            return
         if propn < 0: raise ValueError(f"{propn=:.6f}: can not sell negative proportion of existing bonds.")
         if propn > 1: raise ValueError(f"{propn=:.6f}: can not sell >100% proportion of existing bonds.")
         qty = self._qty * propn
@@ -398,7 +400,7 @@ class Bond(BaseAsset):
         self._sale_proceeds += self._mv_price_dirty * qty
 
     @transition(require_all=AssetPhase.PROFILE)
-    def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self:
+    def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self | None:
         """
         Scale the bond profile by a factor.
 
@@ -409,6 +411,8 @@ class Bond(BaseAsset):
         Raises:
             ValueError: If scale is negative.
         """
+        if not self.is_alive("eop"):
+            return None
         if not self._is_profile:
             raise ValueError("This bond object is not a profile.")
         if scale < 0:
@@ -424,7 +428,7 @@ class Bond(BaseAsset):
             issue_date=self._params.issue_date,
             maturity_date=self._params.maturity_date,
             coupon_rate=self._params.coupon_rate,
-            coupon_freq=self._params.coupon_freq,
+            coupon_frequency=self._params.coupon_frequency,
             face_value=self._params.face_value,
             mv_price=self._mv_price_dirty,
             extra_spread=self._extra_spread,

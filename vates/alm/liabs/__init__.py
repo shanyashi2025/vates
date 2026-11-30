@@ -1,7 +1,7 @@
-from vates.alm.liabs.liab_base import BaseLiab  # Abstract base class
-from vates.alm.liabs.external_liab import ExternalLiab
+from vates.alm.liabs.liability_base import BaseLiability  # Abstract base class
+from vates.alm.liabs.external_liability import ExternalLiability
 
 __all__ = [
-    'BaseLiab',
-    'ExternalLiab',
+    'BaseLiability',
+    'ExternalLiability',
 ]

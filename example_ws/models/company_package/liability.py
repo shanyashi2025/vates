@@ -2,17 +2,17 @@ import pandas as pd
 from typing import List
 
 from vates import ProjModelEngine
-from vates.alm import Currency, BaseLiab, ExternalLiab
+from vates.alm import Currency, BaseLiability, ExternalLiability
 from vates.utils import KeyedArray
 
-def build_liabs(
+def build_liabilities(
     *,
     model_engine: ProjModelEngine,
     df: pd.DataFrame,
     epl_df: pd.DataFrame,
     fund_id: str | None,
     currencies: List['Currency']
-) -> List['BaseLiab']:
+) -> List['BaseLiability']:
     """
     Build liability objects from a DataFrame and add them to a fund if provided.
 
@@ -39,9 +39,9 @@ def build_liabs(
         _epl_df: pd.DataFrame = epl_df[epl_df["liab_id"] == liab_id].drop("liab_id", axis=1).set_index("var_name")
         epl = KeyedArray.from_df(df=_epl_df, col_index_name='date_col')
 
-        liab = ExternalLiab(
+        liab = ExternalLiability(
             model_engine=model_engine,
-            liab_id=liab_id,
+            liability_id=liab_id,
             liab_type=liab_type,
             epl=epl,
             fund_id=row["fund_id"],

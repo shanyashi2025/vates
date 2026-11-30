@@ -18,7 +18,7 @@ class BondParameters:
         issue_date (pd.Period): Issue date of the bond.
         maturity_date (pd.Period): Maturity date of the bond.
         coupon_rate (float): Coupon rate.
-        coupon_freq (int): Coupon frequency per year; possible values:
+        coupon_frequency (int): Coupon frequency per year; possible values:
             0: one-off payment at maturity
             1: annually
             2: half-yearly
@@ -29,7 +29,7 @@ class BondParameters:
     issue_date: pd.Period
     maturity_date: pd.Period
     coupon_rate: float
-    coupon_freq: int
+    coupon_frequency: int
     face_value: float
 
     def __post_init__(self):
@@ -37,8 +37,8 @@ class BondParameters:
             raise ValueError(f'issue_date {self.issue_date} >= maturity_date {self.maturity_date}.')
         if self.face_value <= 0:
             raise ValueError(f'face_value={self.face_value}, expected positive.')
-        if self.coupon_freq not in (0, 1, 2, 4, 12):
-            raise ValueError(f'Invalid coupon_freq={self.coupon_freq}, expected [0, 1, 2, 4, 12].')
+        if self.coupon_frequency not in (0, 1, 2, 4, 12):
+            raise ValueError(f'Invalid coupon_freq={self.coupon_frequency}, expected [0, 1, 2, 4, 12].')
         if self.coupon_interval and self.lifespan_in_months % self.coupon_interval != 0:
             warnings.warn(
                 f"Months between maturity date ({self.maturity_date}) and issue date ({self.issue_date}) is not "
@@ -49,8 +49,8 @@ class BondParameters:
 
     @property
     def coupon_interval(self) -> int | None:
-        if self.coupon_freq != 0:
-            return 12 // self.coupon_freq
+        if self.coupon_frequency != 0:
+            return 12 // self.coupon_frequency
         else:
             return None
 
@@ -90,7 +90,7 @@ class BondCashFlow:
         n_months = params.lifespan_in_months
         face_value = params.face_value
         coupon_rate = params.coupon_rate
-        coupon_freq = params.coupon_freq
+        coupon_freq = params.coupon_frequency
         principal = np.zeros(n_months)
         principal[-1] = face_value
         coupon = np.zeros(n_months)
@@ -251,8 +251,8 @@ class BondPricer:
         if n == 0:  # matured
             return 0.0
         time = np.arange(1, n + 1)  # time in month
-        coupon_freq = self.cash_flow_gen.params.coupon_freq
-        freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
+        freq = self.cash_flow_gen.params.coupon_frequency
+        freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
         factor = (1 + amort_rate / freq) ** (-freq / 12)
         discount = factor ** time
         return np.dot(cash_flow, discount)
@@ -271,8 +271,8 @@ class BondPricer:
         interests = np.full(self.cash_flow_gen.params.lifespan_in_months + 1, fill_value=np.nan)
         prices[n] = start_price
         cash_flow = self.cash_flow_gen.get_future_cash_flow(start_date)
-        coupon_freq = self.cash_flow_gen.params.coupon_freq
-        freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
+        freq = self.cash_flow_gen.params.coupon_frequency
+        freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
         factor = (1 + amort_rate / freq) ** (freq / 12)
         factor_int = factor - 1
         for i, cf in enumerate(cash_flow, n + 1):
@@ -348,8 +348,8 @@ class BondRiskCalculator:
         Returns:
             float: Yield to maturity.
         """
-        coupon_freq = self._pricer.cash_flow_gen.params.coupon_freq
-        freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
+        freq = self._pricer.cash_flow_gen.params.coupon_frequency
+        freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
         cash_flow = self._pricer.cash_flow_gen.get_future_cash_flow(valn_date)
         if len(cash_flow) == 0:  # matured
             return 0.0
@@ -372,8 +372,8 @@ class BondRiskCalculator:
         if len(cash_flow) == 0:  # matured
             return 0.0, 0.0, 0.0
 
-        coupon_freq = self._pricer.cash_flow_gen.params.coupon_freq
-        freq = 1 if coupon_freq == 0 else coupon_freq  # 1 for zero coupon bond
+        freq = self._pricer.cash_flow_gen.params.coupon_frequency
+        freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
         disc_fac = (1 / (1 + ytm / freq)) ** (1 / 12 * freq)  # monthly discount factor
 
         present_value = 0.0

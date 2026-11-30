@@ -8,7 +8,7 @@ from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import Lifecycle, transition, maybe_raise_on_compare
 from vates.alm._utils import ObjList
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
-from vates.alm.liabs.liab_base import BaseLiab
+from vates.alm.liabs.liability_base import BaseLiability
 
 _on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
 
@@ -352,7 +352,7 @@ class AssetRecorder:
 
 
 @time_synchronized("model_engine")
-class LiabRecorder:
+class LiabilityRecorder:
     """Performs aggregation and performance calculations for a fund.
 
     Computes liability aggregates, investment returns, and
@@ -373,13 +373,13 @@ class LiabRecorder:
         *,
         name: str,
         model_engine: ProjModelEngine | None = None,
-        liabs: ObjList[BaseLiab],
-        output_liab_attrs_bd: list[str] | tuple[str, ...],
-        output_liab_attrs_ad: list[str] | tuple[str, ...],
+        liabilities: ObjList[BaseLiability],
+        output_liability_attrs_bd: list[str] | tuple[str, ...],
+        output_liability_attrs_ad: list[str] | tuple[str, ...],
     ):
-        self._objs: ObjList[BaseLiab] = liabs
-        self.output_attrs_bd: list[str] | tuple[str, ...] = output_liab_attrs_bd
-        self.output_attrs_ad: list[str] | tuple[str, ...] = output_liab_attrs_ad
+        self._objs: ObjList[BaseLiability] = liabilities
+        self.output_attrs_bd: list[str] | tuple[str, ...] = output_liability_attrs_bd
+        self.output_attrs_ad: list[str] | tuple[str, ...] = output_liability_attrs_ad
         self.tot_cf: float = float("nan")
 
         self._lc: Lifecycle[RecorderPhase] = Lifecycle[RecorderPhase]()

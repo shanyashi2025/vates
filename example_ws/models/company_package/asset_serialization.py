@@ -114,7 +114,7 @@ class BondRecord:
     stat_classification: str
     issue_date: pd.Period
     maturity_date: pd.Period
-    coupon_freq: int
+    coupon_frequency: int
     face_value: float
     mv_price_dirty: float
     abv_price_dirty: float
@@ -158,7 +158,7 @@ class BondRecord:
                 stat_classification=getattr(obj, 'stat_classification'),
                 issue_date=params.issue_date,
                 maturity_date=params.maturity_date,
-                coupon_freq=params.coupon_freq,
+                coupon_frequency=params.coupon_frequency,
                 face_value=params.face_value,
                 bond_cash_flow_id=getattr(obj, 'bond_cash_flow_id', 'none'),
                 mv_price_dirty=obj.mv_price,

@@ -7,9 +7,9 @@ from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates._core import ProjModelEngine, time_synchronized
 from vates.alm.allocator import UnallocatedCash
 from vates.alm.assets import BaseAsset, Cash
-from vates.alm.liabs import BaseLiab
+from vates.alm.liabs import BaseLiability
 from vates.alm._utils import ObjList
-from vates.alm.funds._recorder import AssetRecorder, LiabRecorder, OtherRecorder
+from vates.alm.funds._recorder import AssetRecorder, LiabilityRecorder, OtherRecorder
 
 
 _default_on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
@@ -25,19 +25,19 @@ class FundAccount:
     Attributes:
         fund_id (str): Fund identifier.
         _assets (ObjList): Assets held by the fund.
-        _liabs (ObjList): Liabilities held by the fund.
+        _liabilities (ObjList): Liabilities held by the fund.
         _unalloc_cash (UnallocatedCash): Cash that has not been allocated to a specific asset.
         _primary_cash_asset (Cash | None): Primary cash asset used for residual cash flows.
         _asset_rec (AssetRecorder): Assets recorder (reported value, returns calculator).
-        _liab_rec (LiabRecorder): Liabilities recorder.
+        _liability_rec (LiabilityRecorder): Liabilities recorder.
         _other_rec (OtherRecorder): Other recorder.
     """
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', 'fund_id', '_assets', '_liabs',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', 'fund_id', '_assets', '_liabilities',
                  '_unalloc_cash', '_primary_cash_asset', '_allocator',
-                 '_asset_rec', '_liab_rec', '_other_rec',)
+                 '_asset_rec', '_liability_rec', '_other_rec',)
 
     def __init__(
         self,
@@ -47,8 +47,8 @@ class FundAccount:
         asset_report_bases: list[str] | tuple[str, ...] = (),
         asset_categories: list[str] | tuple[str, ...] = (),
         asset_category_attr_name: str = "category",
-        output_liab_attrs_bd: list[str] | tuple[str, ...] = (),
-        output_liab_attrs_ad: list[str] | tuple[str, ...] = (),
+        output_liability_attrs_bd: list[str] | tuple[str, ...] = (),
+        output_liability_attrs_ad: list[str] | tuple[str, ...] = (),
         other_cash_flow_kinds: list[str] | tuple[str, ...] = (),
     ) -> None:
         """
@@ -60,15 +60,15 @@ class FundAccount:
             asset_report_bases (list[str] | tuple[str, ...]): Reported asset bases.
             asset_categories (list[str] | tuple[str, ...]): Asset categories to report.
             asset_category_attr_name (str): Asset attribute containing the category, defaults to "category".
-            output_liab_attrs_bd (list[str] | tuple[str, ...]): Liability attributes to output before dealing.
-            output_liab_attrs_ad (list[str] | tuple[str, ...]): Liability attributes to output after dealing.
+            output_liability_attrs_bd (list[str] | tuple[str, ...]): Liability attributes to output before dealing.
+            output_liability_attrs_ad (list[str] | tuple[str, ...]): Liability attributes to output after dealing.
             other_cash_flow_kinds (list[str] | tuple[str, ...]): Registered account-level cash-flow kinds. A kind can
                 be recorded with `apply_other_cash_flow` and retrieved with `get_other_cash_flow`.
         """
         self.fund_id = fund_id
         # Asset and liab collections
         self._assets: ObjList[BaseAsset] = ObjList[BaseAsset]()
-        self._liabs: ObjList[BaseLiab] = ObjList[BaseLiab]()
+        self._liabilities: ObjList[BaseLiability] = ObjList[BaseLiability]()
         self._unalloc_cash: UnallocatedCash = UnallocatedCash()
         self._primary_cash_asset: Cash | None = None
 
@@ -76,9 +76,9 @@ class FundAccount:
             name=fund_id, model_engine=model_engine, assets=self._assets,
             asset_report_bases=asset_report_bases, asset_categories=asset_categories,
             asset_category_attr_name=asset_category_attr_name,)
-        self._liab_rec: LiabRecorder = LiabRecorder(
-            name=fund_id, model_engine=model_engine, liabs=self._liabs,
-            output_liab_attrs_bd=output_liab_attrs_bd, output_liab_attrs_ad=output_liab_attrs_ad)
+        self._liability_rec: LiabilityRecorder = LiabilityRecorder(
+            name=fund_id, model_engine=model_engine, liabilities=self._liabilities,
+            output_liability_attrs_bd=output_liability_attrs_bd, output_liability_attrs_ad=output_liability_attrs_ad)
         self._other_rec: OtherRecorder = OtherRecorder(
             name=fund_id, model_engine=model_engine, other_cash_flow_kinds=other_cash_flow_kinds)
 
@@ -93,7 +93,7 @@ class FundAccount:
 
     @property
     def unallocated_cash(self) -> UnallocatedCash:
-        """Cash balance holder used for free-proceeds and rebalancing operations."""
+        """Cash balance holder used for unallocated cash and rebalancing operations."""
         return self._unalloc_cash
 
     def accrue_unallocated_cash_interest(self, rate: float) -> None:
@@ -105,8 +105,8 @@ class FundAccount:
         self._unalloc_cash.accrue_interest(rate)
 
     @property
-    def liabilities(self) -> ObjList[BaseLiab]:
-        return self._liabs
+    def liabilities(self) -> ObjList[BaseLiability]:
+        return self._liabilities
 
     @property
     def asset_cash_flow(self) -> float:
@@ -143,7 +143,7 @@ class FundAccount:
 
     @property
     def liability_cash_flow(self) -> float:
-        return self._liab_rec.total_cash_flow
+        return self._liability_rec.total_cash_flow
 
     def add_asset(self, obj: BaseAsset | Iterable[BaseAsset], /) -> None:
         """Add asset object(s) to the fund account.
@@ -157,27 +157,27 @@ class FundAccount:
         else:
             self._assets.append(obj)
 
-    def add_liability(self, obj: BaseLiab | Iterable[BaseLiab], /) -> None:
+    def add_liability(self, obj: BaseLiability | Iterable[BaseLiability], /) -> None:
         """Add liability object(s) to the fund account.
 
         Args:
-            obj (BaseLiab | Iterable[BaseLiab]): Liability(s) to be included.
+            obj (BaseLiability | Iterable[BaseLiability]): Liability(s) to be included.
 
         """
         if isinstance(obj, Iterable):
-            self._liabs.extend(obj)
+            self._liabilities.extend(obj)
         else:
-            self._liabs.append(obj)
+            self._liabilities.append(obj)
 
     def record_on_start(self) -> None:
-        """Record the initial asset, liability, and free-proceeds values.
+        """Record the initial asset, liability, and unallocated cash values.
 
         This is normally called at projection time 0.
         """
         self._asset_rec.record_before_dealing(require_cash_flow=False, require_investment_return=False)
         self._asset_rec.record_after_dealing(require_investment_return=False)
-        self._liab_rec.record_before_dealing(require_cash_flow=False)
-        self._liab_rec.record_after_dealing()
+        self._liability_rec.record_before_dealing(require_cash_flow=False)
+        self._liability_rec.record_after_dealing()
         self._other_rec.record_unalloc_cash(self._unalloc_cash.balance, "bd")
         self._other_rec.record_unalloc_cash(self._unalloc_cash.balance, "ad")
         self._other_rec.record_unalloc_cash(self._unalloc_cash.balance, "eop")
@@ -193,17 +193,15 @@ class FundAccount:
                 warnings.warn(f"No cash available in existing assets.")
         return self._primary_cash_asset
 
-    def record_before_dealing(self, scope: Literal["assets", "liabs"] | list[Literal["assets", "liabs"]]) -> None:
-        scope = scope if isinstance(scope, list) else [scope]
-        for item in scope:
-            if item == "assets":
-                self._asset_rec.record_before_dealing()
-                self._unalloc_cash += self._asset_rec.total_cash_flow
-            elif item == "liabs":
-                self._liab_rec.record_before_dealing()
-                self._unalloc_cash += self._liab_rec.total_cash_flow
-            else:
-                raise ValueError(f"Invalid scope '{item}', expected ('assets', 'liabs').")
+    def record_before_dealing(self, kind: Literal["asset", "liability"]) -> None:
+        if kind == "asset":
+            self._asset_rec.record_before_dealing()
+            self._unalloc_cash += self._asset_rec.total_cash_flow
+        elif kind == "liability":
+            self._liability_rec.record_before_dealing()
+            self._unalloc_cash += self._liability_rec.total_cash_flow
+        else:
+            raise ValueError(f"Invalid kind '{kind}', expected ('asset', 'liability').")
 
     def record_unallocated_cash(self, when: Literal["bd", "ad", "eop"]):
         """Record the unallocated-cash balance at the specified projection phase.
@@ -235,17 +233,15 @@ class FundAccount:
         Returns:
             float: Sum of the requested liability attribute.
         """
-        return self._liabs.sum_attr(attr_name, on_undefined=on_undefined or _default_on_undefined)
+        return self._liabilities.sum_attr(attr_name, on_undefined=on_undefined or _default_on_undefined)
 
-    def record_after_dealing(self, scope: Literal["assets", "liabs"] | list[Literal["assets", "liabs"]]) -> None:
-        scope = scope if isinstance(scope, list) else [scope]
-        for item in scope:
-            if item == "assets":
-                self._asset_rec.record_after_dealing()
-            elif item == "liabs":
-                self._liab_rec.record_after_dealing()
-            else:
-                raise ValueError(f"Invalid scope '{item}', expected ('assets', 'liabs').")
+    def record_after_dealing(self, kind: Literal["asset", "liability"]) -> None:
+        if kind == "asset":
+            self._asset_rec.record_after_dealing()
+        elif kind == "liability":
+            self._liability_rec.record_after_dealing()
+        else:
+            raise ValueError(f"Invalid kind '{kind}', expected ('asset', 'liability').")
 
     def invest_unallocated_cash(self, cash: Cash | None = None) -> None:
         """Invest all unallocated cash into a cash asset.

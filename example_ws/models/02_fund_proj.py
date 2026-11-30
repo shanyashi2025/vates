@@ -1,16 +1,6 @@
 from pathlib import Path
 from vates import ProjModelEngine
-from vates.alm import Cash
-from company_package import (
-    run_with_json_config,
-    load_file_df,
-    EconMaster,
-    AssetMaster,
-    FundMaster,
-    build_liabs,
-    fund_rebalance,
-    output_aging_assets,
-)
+from company_package import run_with_json_config, load_file_df, EconMaster, FundMaster, output_aging_assets
 
 
 def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, input_directories: list[str],
@@ -47,7 +37,7 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
     fund_master = FundMaster.from_df(
         df=file_df_dict['funds'],
         model_engine=model,
-        asset_allocation_groups_df=file_df_dict['asset_allocation_groups'],
+        invest_groups_df=file_df_dict['asset_allocation_groups'],
     )
 
     assets_df_dict = file_df_dict
@@ -63,72 +53,25 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
         if t == 0:
             epl_df = m.read_csv(filename_dict["epl"])
             for fund in fund_master.funds:
-                fund_id = fund.fund_id
-                existing_assets = AssetMaster.existing_from_df(
-                    assets_df_dict, model_engine=m, econ_master=econ_master, fund_id=fund_id
-                ).all
-                fund.add_asset(existing_assets)
-                if fund is not fund_master.sh_fund:
-                    existing_liabs = build_liabs(model_engine=m, df=liabs_df, epl_df=epl_df, fund_id=fund_id, currencies=[])
-                    fund.add_liability(existing_liabs)
-
+                fund.add_asset_from_df(df_dict=assets_df_dict, econ_master=econ_master)
+                fund.add_liability_from_df(df=liabs_df, epl_df=epl_df, currencies=[])
                 fund.record_on_start()
 
         else:
-            for fund in fund_master.ph_funds + ([fund_master.sh_fund] if fund_master.sh_fund else []):  # ensure that sh_fund sit in the last
-                fund_id = fund.fund_id
-                rebalance_params = fund_master.rebalance_params_dict[fund_id]
-                is_sh_fund = fund is fund_master.sh_fund
-
-                # step 1: assets roll forward
-                for asset in fund.assets:
-                    if isinstance(asset, Cash):
-                        if asset.nominal >= 0:
-                            ret_id = getattr(asset, "positive_cash_balance_ret_id")
-                        else:
-                            ret_id = getattr(asset, "negative_cash_balance_ret_id")
-                        ret = (1 + econ_master.econ_asm[ret_id]) ** (1/12) - 1
-                        asset.roll_forward(rate_of_return=ret)
-                    else:
-                        asset.roll_forward()
-                fund.record_before_dealing(scope="assets")
-
-                # step 2: liabs roll forward
-                inv_ret_bd = fund.report_rate_of_return_bd("FAV")
-                as_cf_ret = 0  # specify the rate
-                for liab in fund.liabilities:
-                    liab.roll_forward(inv_ret_bd=inv_ret_bd, as_cf_ret=as_cf_ret)
-                fund.record_before_dealing(scope="liabs")
-
-                # step 3: rebalance if needed
-                fund_rebalance(
-                    model_engine=model,
-                    fund=fund,
-                    rebalance_params=rebalance_params,
-                    assets_df_dict=assets_df_dict,
-                    econs=econ_master,
-                    asset_mix_df=asset_mix_df
-                )
-
-                # step 4: liabs update after dealing (ad)
-                inv_ret_ad = fund.report_rate_of_return_ad("FAV")
-                for liab in fund.liabilities:
-                    liab.close_dealing(inv_ret_ad=inv_ret_ad)
-                fund.record_after_dealing(scope="liabs")
-
-                # step 5: transfer free proceeds to shareholder fund
-                if not is_sh_fund:
-                    amount = fund.unallocated_cash_balance
-                    fund.apply_other_cash_flow(-amount, kind="proceeds_transfer")
-                    fund_master.sh_fund.apply_other_cash_flow(amount, kind="proceeds_transfer")
-                fund.record_unallocated_cash("eop")
+            for fund in fund_master.funds:
+                fund.asset_roll_forward(econ_master=econ_master)
+                fund.liability_roll_forward()
+                fund.rebalance(profile_assets_df_dict=assets_df_dict, econ_master=econ_master, asset_mix_df=asset_mix_df)
+                if not fund.is_shareholder_fund:
+                    fund.transfer_out_unallocated_cash(to_fund=fund_master.sh_fund)
+                fund.account.record_unallocated_cash("eop")
 
         # --- output aging assets ---
         if aging_assets_output_config_df is not None and (
                 p.year * 100 + p.month) in aging_assets_output_config_df.index:
             all_assets = []
             for fund in fund_master.funds:
-                all_assets.extend(fund.assets)
+                all_assets.extend(fund.account.assets)
             output_aging_assets(
                 assets=all_assets,
                 config_df=aging_assets_output_config_df,

@@ -5,10 +5,7 @@ from vates.alm import liabs
 from vates.alm import funds
 # allocator
 from vates.alm.allocator import(
-    AssetDealingStrategy,
-    AssetPurchaseMethod,
     Rebalancer,
-    AssetAllocationParams,
 )
 # assets
 from vates.alm.assets import (
@@ -32,8 +29,8 @@ from vates.alm.econs import (
 )
 # liabs
 from vates.alm.liabs import (
-    BaseLiab,
-    ExternalLiab,
+    BaseLiability,
+    ExternalLiability,
 )
 # funds
 from vates.alm.funds import (
@@ -47,9 +44,6 @@ __all__ = [
     'liabs',
     'funds',
     # allocator
-    'AssetDealingStrategy',
-    'AssetPurchaseMethod',
-    'AssetAllocationParams',
     'Rebalancer',
     # assets
     'create_asset',
@@ -66,8 +60,8 @@ __all__ = [
     'Spread',
     'YieldCurve',
     # liabs
-    'BaseLiab',
-    'ExternalLiab',
+    'BaseLiability',
+    'ExternalLiability',
     # funds
     'FundAccount',
 ]

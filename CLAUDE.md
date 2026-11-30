@@ -94,9 +94,9 @@ High-level Asset–Liability Management building blocks that plug into the proje
   A builder performs a named `build_pipeline` of calibration steps (e.g. `derive_coupon_rate`, 
   `calculate_amortization_rate`, `calibrate_extra_spread`, `calculate_market_price`, `risk_neutralize`) 
   then validates required prices/spreads before constructing the asset.
-- **`funds/`** — fund (`FundAccount`) with recorders (`AssetRecorder`, `LiabRecorder`, `OtherRecorder`).
+- **`funds/`** — fund (`FundAccount`) with recorders (`AssetRecorder`, `LiabilityRecorder`, `OtherRecorder`).
 - **`allocator/`** — `Rebalancer` realigns groups of assets.
-- **`liabs/`** — liability base class (`BaseLiab`) and `ExternalLiab` for liabilities calculated externally.
+- **`liabs/`** — liability base class (`BaseLiability`) and `ExternalLiability` for liabilities calculated externally.
 
 ### Financial math (`vates/finmath/`)
 

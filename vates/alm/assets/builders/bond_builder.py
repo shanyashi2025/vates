@@ -32,7 +32,7 @@ class BondBuilder:
         qty: float,
         issue_date: pd.Period,
         maturity_date: pd.Period,
-        coupon_freq: int,
+        coupon_frequency: int,
         face_value: float,
         yield_curve: YieldCurve,
         default_risk: DefaultRisk | None,
@@ -61,7 +61,7 @@ class BondBuilder:
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             issue_date (pd.Period): Issue date of the bond.
             maturity_date (pd.Period): Maturity date of the bond.
-            coupon_freq (int): Coupon frequency per year, [0, 1, 2, 4, 12].
+            coupon_frequency (int): Coupon frequency per year, [0, 1, 2, 4, 12].
             face_value (float | None): Face value of the bond.
             bond_cash_flow (BondCashFlow | dict[str, np.ndarray] | None): Cash flow of the bond.
             coupon_rate (float | None): Coupon rate.
@@ -81,7 +81,7 @@ class BondBuilder:
         self.issue_date: pd.Period = issue_date
         self.maturity_date: pd.Period = maturity_date
 
-        self.coupon_freq: int = coupon_freq
+        self.coupon_frequency: int = coupon_frequency
         self.face_value: float = face_value
 
         if bond_cash_flow is None or isinstance(bond_cash_flow, BondCashFlow):
@@ -111,7 +111,7 @@ class BondBuilder:
             issue_date=self.issue_date,
             maturity_date=self.maturity_date,
             coupon_rate=self.coupon_rate,
-            coupon_freq=self.coupon_freq,
+            coupon_frequency=self.coupon_frequency,
             face_value=self.face_value,
         )
 
@@ -144,7 +144,7 @@ class BondBuilder:
         """
         Derive coupon rate based on yields at the point of purchase, assuming bond is purchased at par.
         """
-        if self.coupon_freq == 0:
+        if self.coupon_frequency == 0:
             self.coupon_rate = 0.0
             return self
 
@@ -155,7 +155,7 @@ class BondBuilder:
         spot = self._make_spot_rates()
         n_months = (self.maturity_date - self.issue_date).n
         par_yield = convert_interest_rates(
-            spot, interval_unit="M", from_kind="spot", to_kind="par", coupon_frequency=self.coupon_freq)[n_months]
+            spot, interval_unit="M", from_kind="spot", to_kind="par", coupon_frequency=self.coupon_frequency)[n_months]
         self.coupon_rate = float(par_yield)
 
         return self
@@ -169,7 +169,7 @@ class BondBuilder:
         self.amort_rate = solve_ytm(
             target_pv=self.abv_price,
             cash_flow=self._make_cash_flow(),
-            freq=1 if self.coupon_freq == 0 else self.coupon_freq,  # 1 for zero coupon bond
+            freq=1 if self.coupon_frequency == 0 else self.coupon_frequency,  # 1 for zero coupon bond
             initial_guess=self.coupon_rate or 0.0
         )
         return self
@@ -303,7 +303,7 @@ class BondBuilder:
             issue_date=self.issue_date,
             maturity_date=self.maturity_date,
             coupon_rate=self.coupon_rate,
-            coupon_freq=self.coupon_freq,
+            coupon_frequency=self.coupon_frequency,
             face_value=self.face_value,
             bond_cash_flow=self.bond_cash_flow,
             mv_price=self.mv_price,
