@@ -6,7 +6,7 @@ from typing import Literal
 from vates._core import ProjModelEngine, time_synchronized, TDimVariable, TDimArrayVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import Lifecycle, transition, maybe_raise_on_compare
-from vates.alm._utils import ObjList
+from vates.alm.funds._obj_list import ObjList
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
 from vates.alm.liabs.liability_base import BaseLiability
 

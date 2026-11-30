@@ -101,16 +101,16 @@ class Equity(BaseAsset):
         self.tdv_hist_cost_bd[t] = self._hist_cost
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def buy_propn(self, propn: float) -> None:
+    def buy_proportion(self, proportion: float) -> None:
         """
         Buy a proportion of the equity asset.
 
         Args:
-            propn (float): Proportion to buy.
+            proportion (float): Proportion to buy.
         """
-        if propn < 0:
-            warnings.warn(f"Buying equity '{self._asset_id}' with a negative proportion: {propn:.4f}.")
-        amount = self._mv * propn
+        if proportion < 0:
+            warnings.warn(f"Buying equity '{self._asset_id}' with a negative proportion: {proportion:.4f}.")
+        amount = self._mv * proportion
         self._purchase_amount += amount  # record the amount of money spent to buy (proportion of) the equity
         self._mv += amount
         self._mv = self._ensure_non_zero(self._mv)  # ensure that the value doesn't mathematically drop to zero
@@ -118,7 +118,7 @@ class Equity(BaseAsset):
         self._hist_cost = self._ensure_non_zero(self._hist_cost)
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def sell_propn(self, propn: float) -> None:
+    def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the equity asset.
         Caveat: Historical cost is calculated using the Pro Rata method; for equities classified as FVOCI, opting for a
@@ -126,16 +126,16 @@ class Equity(BaseAsset):
         returns and/or rate of return. For this case, you should consider using "profile" instance + `buy_profile`.
 
         Args:
-            propn (float): Proportion to sell.
+            proportion (float): Proportion to sell.
         """
-        if not (0 < propn <=1):
-            warnings.warn(f"Selling equity '{self._asset_id}' with a proportion: {propn:.4f}, "
+        if not (0 < proportion <= 1):
+            warnings.warn(f"Selling equity '{self._asset_id}' with a proportion: {proportion:.4f}, "
                           f"normally expected: 0 < proportion <=1.")
-        amount = self._mv * propn
+        amount = self._mv * proportion
         self._sale_proceeds += amount  # record the amount of money received from selling (proportion of) the equity
         self._mv -= amount
         self._mv = self._ensure_non_zero(self._mv)  # ensure that the value doesn't mathematically drop to zero
-        self._hist_cost *= (1 - propn)  # Pro Rata
+        self._hist_cost *= (1 - proportion)  # Pro Rata
         self._hist_cost = self._ensure_non_zero(self._hist_cost)
 
     @property

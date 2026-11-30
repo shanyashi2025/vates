@@ -37,7 +37,7 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
     fund_master = FundMaster.from_df(
         df=file_df_dict['funds'],
         model_engine=model,
-        invest_groups_df=file_df_dict['asset_allocation_groups'],
+        allocation_groups_df=file_df_dict['asset_allocation_groups'],
     )
 
     assets_df_dict = file_df_dict

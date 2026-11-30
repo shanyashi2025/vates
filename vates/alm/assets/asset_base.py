@@ -152,14 +152,14 @@ class BaseAsset(ABC):
         pass
 
     @abstractmethod
-    def buy_propn(self, *args, **kwargs):
+    def buy_proportion(self, *args, **kwargs):
         """
         Abstract method to buy a proportion of the asset.
         """
         pass
 
     @abstractmethod
-    def sell_propn(self, *args, **kwargs):
+    def sell_proportion(self, *args, **kwargs):
         """
         Abstract method to sell a proportion of the asset.
         """

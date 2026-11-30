@@ -224,7 +224,7 @@ class EquityOption(BaseAsset):
         )
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def buy_propn(self, *args, **kwargs) -> None:
+    def buy_proportion(self, *args, **kwargs) -> None:
         """
         Not allowed for equity option. Raises NotImplementedError.
 
@@ -234,22 +234,22 @@ class EquityOption(BaseAsset):
         raise NotImplementedError("Can not buy equity option by scaling existing instance.")
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def sell_propn(self, propn: float) -> None:
+    def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the equity option asset.
 
         Args:
-            propn (float): Proportion to sell.
+            proportion (float): Proportion to sell.
 
         Raises:
             ValueError: If propn is negative.
         """
         if not self.is_alive("eop"):
             return
-        if not (0 < propn <=1):
-            warnings.warn(f"Buying proportion {propn:.4f} of an existing equity option '{self._asset_id}', "
+        if not (0 < proportion <= 1):
+            warnings.warn(f"Buying proportion {proportion:.4f} of an existing equity option '{self._asset_id}', "
                           f"normally expected: 0 < proportion <=1.")
-        qty = self._qty * propn
+        qty = self._qty * proportion
         self._qty -= qty
         self._sale_proceeds += self._price * qty
 

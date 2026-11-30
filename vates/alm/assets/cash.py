@@ -89,24 +89,24 @@ class Cash(BaseAsset):
             self._sale_proceeds += -amount
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def buy_propn(self, propn: float) -> None:
+    def buy_proportion(self, proportion: float) -> None:
         """
         Buy a proportion of the cash asset.
 
         Args:
-            propn (float): Proportion to buy.
+            proportion (float): Proportion to buy.
         """
-        self._adjust_nominal(self._nominal * propn)
+        self._adjust_nominal(self._nominal * proportion)
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def sell_propn(self, propn: float) -> None:
+    def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the cash asset.
 
         Args:
-            propn (float): Proportion to sell.
+            proportion (float): Proportion to sell.
         """
-        self._adjust_nominal(self._nominal * -propn)
+        self._adjust_nominal(self._nominal * -proportion)
 
     def buy_profile(self, *args, **kwargs):
         """

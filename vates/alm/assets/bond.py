@@ -371,7 +371,7 @@ class Bond(BaseAsset):
         """float: Interest (amortized basis) in period"""
         return self._interest
 
-    def buy_propn(self, *args, **kwargs) -> None:
+    def buy_proportion(self, *args, **kwargs) -> None:
         """
         Not allowed for bonds. Raises NotImplementedError.
 
@@ -381,21 +381,21 @@ class Bond(BaseAsset):
         raise NotImplementedError("Cannot buy bond by scaling existing instance.")
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
-    def sell_propn(self, propn: float) -> None:
+    def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of existing bonds.
 
         Args:
-            propn (float): Proportion to sell.
+            proportion (float): Proportion to sell.
 
         Raises:
             ValueError: If propn is negative.
         """
         if not self.is_alive("eop"):
             return
-        if propn < 0: raise ValueError(f"{propn=:.6f}: can not sell negative proportion of existing bonds.")
-        if propn > 1: raise ValueError(f"{propn=:.6f}: can not sell >100% proportion of existing bonds.")
-        qty = self._qty * propn
+        if proportion < 0: raise ValueError(f"{proportion=:.6f}: can not sell negative proportion of existing bonds.")
+        if proportion > 1: raise ValueError(f"{proportion=:.6f}: can not sell >100% proportion of existing bonds.")
+        qty = self._qty * proportion
         self._qty -= qty
         self._sale_proceeds += self._mv_price_dirty * qty
 

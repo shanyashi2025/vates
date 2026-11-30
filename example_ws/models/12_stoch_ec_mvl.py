@@ -45,7 +45,7 @@ def fund_projection(model: ProjModelEngine, esg_params: dict, esg_filename: str,
         model.fund_master = FundMaster.from_df(
             df=funds_df,
             model_engine=model,
-            invest_groups_df=asset_allocation_groups_df,
+            allocation_groups_df=asset_allocation_groups_df,
         )
 
         for fund in model.fund_master.funds:

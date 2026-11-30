@@ -5,11 +5,11 @@ from typing import Literal
 
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates._core import ProjModelEngine, time_synchronized
-from vates.alm.allocator import UnallocatedCash
 from vates.alm.assets import BaseAsset, Cash
 from vates.alm.liabs import BaseLiability
-from vates.alm._utils import ObjList
+from vates.alm.funds._obj_list import ObjList
 from vates.alm.funds._recorder import AssetRecorder, LiabilityRecorder, OtherRecorder
+from vates.alm.funds._unallocated_cash import UnallocatedCash
 
 
 _default_on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"

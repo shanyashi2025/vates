@@ -94,8 +94,8 @@ High-level Asset–Liability Management building blocks that plug into the proje
   A builder performs a named `build_pipeline` of calibration steps (e.g. `derive_coupon_rate`, 
   `calculate_amortization_rate`, `calibrate_extra_spread`, `calculate_market_price`, `risk_neutralize`) 
   then validates required prices/spreads before constructing the asset.
-- **`funds/`** — fund (`FundAccount`) with recorders (`AssetRecorder`, `LiabilityRecorder`, `OtherRecorder`).
-- **`allocator/`** — `Rebalancer` realigns groups of assets.
+- **`funds/`** — fund (`FundAccount`) with recorders (`AssetRecorder`, `LiabilityRecorder`, `OtherRecorder`);
+  and `AssetRebalancer` rebalances assets.
 - **`liabs/`** — liability base class (`BaseLiability`) and `ExternalLiability` for liabilities calculated externally.
 
 ### Financial math (`vates/finmath/`)
@@ -125,7 +125,7 @@ outputs (`example_ws/results/`, `example_ws/intermediate/`) are git-ignored.
 
 ## Conventions
 
-- Private/internal modules are prefixed with `_` (e.g. `_core`, `_utils.py`, `_bond_component.py`);
+- Private/internal modules are prefixed with `_` (e.g. `_core`, `_obj_list.py`, `_bond_component.py`);
   the public API is curated in each package's `__init__.py` `__all__`.
 - Model/engine configuration follows a defensive-typing style: methods take keyword-only args, raise
   on double-binding/double-configuration, and reject invalid types via explicit checks. `warnings.warn`

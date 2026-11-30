@@ -1,12 +1,7 @@
-from vates.alm import allocator
 from vates.alm import assets
 from vates.alm import econs
 from vates.alm import liabs
 from vates.alm import funds
-# allocator
-from vates.alm.allocator import(
-    Rebalancer,
-)
 # assets
 from vates.alm.assets import (
     create_asset,
@@ -35,16 +30,14 @@ from vates.alm.liabs import (
 # funds
 from vates.alm.funds import (
     FundAccount,
+    AssetRebalancer,
 )
 
 __all__ = [
-    'allocator',
     'assets',
     'econs',
     'liabs',
     'funds',
-    # allocator
-    'Rebalancer',
     # assets
     'create_asset',
     'BaseAsset',
@@ -64,4 +57,5 @@ __all__ = [
     'ExternalLiability',
     # funds
     'FundAccount',
+    'AssetRebalancer',
 ]
