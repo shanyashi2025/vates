@@ -117,7 +117,7 @@ class TestBindProjection:
             m.bind_projection(proj)
         assert not hasattr(m, "_projection")
 
-    def test_annotated_function_bound_as_method(self, make_configured, tmp_path):
+    def test_annotated_function_bound_and_invoked_explicitly(self, make_configured, tmp_path):
         called_with_self = []
 
         def proj(model: ProjModelEngine):

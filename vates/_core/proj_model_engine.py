@@ -10,7 +10,6 @@ import warnings
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
-from types import MethodType
 from typing import Any, Callable, Self, get_type_hints, overload, Concatenate, ParamSpec
 
 from vates._core._helper import get_environ, get_f_filename_lineno, search_file_in_dirs
@@ -28,7 +27,7 @@ class ProjModelEngine:
     """Actuarial projection model engine.
     """
 
-    _projection: Callable
+    _projection: Callable[..., Any]
     _run_config: RunConfiguration
 
     def __init__(
@@ -118,7 +117,7 @@ class ProjModelEngine:
                 f"Function '{func.__name__}' first argument '{first_arg_name}': model engine type "
                 f"'{type(self)}' is not a subclass of the annotated type '{annotated}'."
             )
-        super().__setattr__('_projection', MethodType(func, self))
+        super().__setattr__('_projection', func)
 
         f, l = get_f_filename_lineno()
         self._messages.append(f"{f}:{l}: [INFO] Function {func} has been bound to {self}.")
@@ -211,7 +210,7 @@ class ProjModelEngine:
                     self._time_synchronizer.set(time=0, period=self.START_DATE)
                 else:
                     self._time_synchronizer.elapse(time_step)
-                self._projection(**kwargs)
+                self._projection(self, **kwargs)
             gc.collect()
             self._proj_variable_mgr.clear_dead()
             self._write_results()
