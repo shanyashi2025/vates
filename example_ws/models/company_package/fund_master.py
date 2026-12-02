@@ -1,7 +1,6 @@
 import pandas as pd
 import warnings
-from dataclasses import dataclass
-from typing import Literal, Self
+from typing import Literal, Self, Callable
 
 from vates import ProjModelEngine, time_synchronized
 from vates.alm import FundAccount, AssetRebalancer, BaseAsset, Cash, Bond
@@ -9,23 +8,6 @@ from vates.alm import FundAccount, AssetRebalancer, BaseAsset, Cash, Bond
 from .asset_master import AssetMaster
 from .econ_master import EconMaster
 from .liability import build_liabilities
-
-
-# @dataclass
-# class FundRebalanceParams:
-#     """Parameters for fund rebalance.
-#
-#     Attributes:
-#         size_kind (str): Fund size kind (e.g. FUND, MATH_RES, ASSET_SHARE).
-#         size_basis (str): The basis for assets to match the fund size (e.g. FAV)
-#         rebalance_freq (int): Rebalance frequency (1=A, 2=H, 4=Q, 12=M, 0=No).
-#         group_strategies (dict[str, Literal["NO_TRADE", "BUY_HOLD", "BUY_SELL", "RESIDUAL"]]): Strategy of each group.
-#     """
-#     size_kind: str
-#     size_basis: str
-#     rebalance_freq: int
-#     group_strategies: dict[str, Literal["NO_TRADE", "BUY_HOLD", "BUY_SELL", "RESIDUAL"]]
-#     rebalancer: Rebalancer
 
 
 @time_synchronized("model_engine")
@@ -152,14 +134,14 @@ class Fund:
             account.invest_unallocated_cash()
 
         for asset in account.assets:
-            asset.close_dealing()
+            asset.finalize_period()
 
         account.record_unallocated_cash("ad")
         account.record_after_dealing(kind="asset")
 
         inv_ret_ad = account.report_rate_of_return_ad("FAV")
         for obj in account.liabilities:
-            obj.close_dealing(inv_ret_ad=inv_ret_ad)
+            obj.finalize_period(inv_ret_ad=inv_ret_ad)
         account.record_after_dealing(kind="liability")
 
     def _decide_allocation(self, asset_mix_df) -> dict[str, tuple[str, float]]:
@@ -248,7 +230,7 @@ class Fund:
                 else:
                     ret_id = getattr(obj, "negative_cash_balance_ret_id")
                 ret = (1 + econ_master.econ_asm[ret_id]) ** (1 / 12) - 1
-                obj.roll_forward(rate_of_return=ret)
+                obj.roll_forward(interest_rate=ret)
             elif isinstance(obj, Bond) and not is_update_bond_mv_price:
                 mv_price = obj._market_price
                 obj.roll_forward()

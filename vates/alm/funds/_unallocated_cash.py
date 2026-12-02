@@ -12,9 +12,9 @@ class UnallocatedCash:
         """Current unallocated-cash balance."""
         return self._balance
 
-    def accrue_interest(self, rate: float) -> None:
+    def accrue_interest(self, interest_rate: float) -> None:
         """Compound the current balance by a periodic interest rate."""
-        self._balance *= (1 + rate)
+        self._balance *= (1 + interest_rate)
 
     def __iadd__(self, amount: float):
         self._balance += amount

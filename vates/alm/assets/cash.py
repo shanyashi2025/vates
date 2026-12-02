@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from typing import Literal
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
-from vates.utils import transition
+from vates.utils import transition, maybe_raise_on_compare
 from vates.alm.econs import Currency
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
 
@@ -16,7 +16,7 @@ class Cash(BaseAsset):
         _nominal (float): Nominal value of the cash asset.
 
     """
-    __slots__ = ('_nominal', '_purchase_amount', '_sale_proceeds',
+    __slots__ = ('_nominal', '_cash_flow', '_purchase_amount', '_sale_proceeds',
                  'tdv_market_value_bd', 'tdv_market_value_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     def __init__(
@@ -43,12 +43,14 @@ class Cash(BaseAsset):
         super().__init__(model_engine=model_engine, asset_id=asset_id, is_profile=False,
                          entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
         self._nominal: float = self._ensure_non_zero(nominal)
+        self._cash_flow: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
 
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='cash')
         self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
         self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
+        self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
         self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
         self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
 
@@ -62,17 +64,32 @@ class Cash(BaseAsset):
         return self._nominal
 
     def _on_time_change(self) -> None:
+        self._cash_flow = 0.0
+        self._interest = 0.0
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.CLOSED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
-    def roll_forward(self, *, rate_of_return: float, **kwargs) -> None:
+    @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
+    def roll_forward(self, *, interest_rate: float, interest_treatment: Literal["cash_flow", "capitalized"] = "capitalized",
+                     **kwargs) -> None:
         """
         Roll the cash asset forward one period.
+
+        Args:
+            interest_rate (float): Periodic interest rate. For example, 0.01 represents 1%.
+            interest_treatment (Literal["cash_flow", "capitalized"]): Treatment of interest,
+                - "cash_flow": interest is recorded as period cash flow;
+                - "capitalized": interest increases the nominal balance.
+
         """
         t = self.time
-        self._nominal = self._nominal * (1 + rate_of_return)
+        if interest_treatment == "cash_flow":
+            self._cash_flow = self._nominal * interest_rate
+        else:
+            self._nominal = self._nominal * (1 + interest_rate)
+
         self.tdv_market_value_bd[t] = self._nominal
+        self.tdv_cash_flow[t] = self._cash_flow
 
     def _adjust_nominal(self, amount: float) -> None:
         """
@@ -88,7 +105,7 @@ class Cash(BaseAsset):
         else:
             self._sale_proceeds += -amount
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def buy_proportion(self, proportion: float) -> None:
         """
         Buy a proportion of the cash asset.
@@ -98,7 +115,7 @@ class Cash(BaseAsset):
         """
         self._adjust_nominal(self._nominal * proportion)
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the cash asset.
@@ -117,8 +134,8 @@ class Cash(BaseAsset):
         """
         raise NotImplementedError("Not applicable for 'Cash' instance.")
 
-    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.CLOSED)
-    def close_dealing(self, **kwargs) -> None:
+    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.FINALIZED)
+    def finalize_period(self, **kwargs) -> None:
         """
         Update the cash asset after dealing.
         """
@@ -135,7 +152,7 @@ class Cash(BaseAsset):
     @property
     def cash_flow(self) -> float:
         """float: Cash flow in period"""
-        return 0.0
+        return self._cash_flow
 
     @property
     def purchase_amount(self) -> float:
@@ -147,8 +164,9 @@ class Cash(BaseAsset):
         """float: Cash received from reducing the cash asset during the period."""
         return self._sale_proceeds
 
-    def retrieve_cash_flow(self, *args) -> float:
-        return 0.0
+    def retrieve_cash_flow(self, t: int) -> float:
+        maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
+        return self.tdv_cash_flow[t]
 
     def __iadd__(self, amount: float):
         self._adjust_nominal(amount)

@@ -17,7 +17,7 @@ _IMMUTABLE = (type(None), bool, int, float, str, bytes, tuple, frozenset, pd.Per
 class AssetPhase(Enum):
     PROFILE = auto()
     ROLLED = auto()
-    CLOSED = auto()
+    FINALIZED = auto()
 
 
 @time_synchronized("model_engine")
@@ -77,7 +77,7 @@ class BaseAsset(ABC):
             self._lc.mark(AssetPhase.PROFILE, self.time or 0)
         else:
             self._lc.mark(AssetPhase.ROLLED, self.time or 0)
-            self._lc.mark(AssetPhase.CLOSED, self.time or 0)
+            self._lc.mark(AssetPhase.FINALIZED, self.time or 0)
 
     @property
     def asset_id(self) -> str:
@@ -191,9 +191,9 @@ class BaseAsset(ABC):
             setattr(clone, key, val)
 
     @abstractmethod
-    def close_dealing(self, *args, **kwargs):
+    def finalize_period(self, *args, **kwargs):
         """
-        Abstract method to update the asset after dealing.
+        Abstract method to record or adjust after-dealing values and close the period.
         """
         pass
 

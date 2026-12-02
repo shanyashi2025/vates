@@ -1,5 +1,6 @@
 import pandas as pd
-from typing import Callable, Self
+from collections.abc import Iterable
+from typing import Any, Callable, Self, Literal, Concatenate, ParamSpec
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.utils import transition, maybe_raise_on_compare
@@ -7,6 +8,8 @@ from vates.alm.econs import Currency
 from vates.alm.liabs.liability_base import BaseLiability, LiabilityPhase
 
 _MISSING: object = object()
+_P = ParamSpec("_P")
+_HookPoint = Literal["on_time_change", "roll_forward", "finalize_period"]
 
 
 class ExternalLiability(BaseLiability):
@@ -14,8 +17,7 @@ class ExternalLiability(BaseLiability):
     Externally calculated liability.
     """
 
-    __slots__ = ('_cash_flow', 'on_time_change_hook', 'roll_forward_hook', 'close_dealing_hook',
-                 'tdv_cash_flow', 'tdv_list_bd', 'tdv_list_ad')
+    __slots__ = ('_cash_flow', '_hooks', 'tdv_cash_flow', 'tdv_output_attrs',)
 
     def __init__(
         self,
@@ -25,8 +27,7 @@ class ExternalLiability(BaseLiability):
         currency: Currency | None = None,
         entry_date: pd.Period | None = None,
         attr_aliases: dict[str, str] | None = None,
-        output_attrs_bd: list[str] | tuple[str, ...] = (),
-        output_attrs_ad: list[str] | tuple[str, ...] = (),
+        output_attrs: list[str] | tuple[str, ...] = (),
         **kwargs
     ):
         """
@@ -38,65 +39,78 @@ class ExternalLiability(BaseLiability):
             currency (Currency): Currency of the liability.
             entry_date (pd.Period): Entry date of the liability; defaults to the period at initialization.
             attr_aliases (dict[str, str]): Dict of alias to named attribute.
-            output_attrs_bd (list[str] | tuple[str, ...]): List or tuple of attributes to output.
-            output_attrs_ad (list[str] | tuple[str, ...]): List or tuple of attributes to output.
+            output_attrs (list[str] | tuple[str, ...]): List or tuple of attributes to output.
         """
         super().__init__(model_engine=model_engine, liability_id=liability_id, currency=currency,
                          entry_date=entry_date, attr_aliases=attr_aliases, **kwargs)
         self._cash_flow: float = 0.0
-        self.on_time_change_hook: list[Callable[[Self], None]] = []
-        self.roll_forward_hook: list[Callable[[Self], None]] = []
-        self.close_dealing_hook: list[Callable[[Self], None]] = []
+        self._hooks: dict[_HookPoint, Callable[..., None]] = {}
 
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=liability_id, group='liability')
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
-        self.tdv_list_bd: list[TDimVariable] = [create_tdv(name) for name in output_attrs_bd]
-        self.tdv_list_ad: list[TDimVariable] = [create_tdv(name) for name in output_attrs_ad]
-        self._set_tdv(self.tdv_list_bd + self.tdv_list_ad)
+        self.tdv_output_attrs: dict[str, TDimVariable] = {name: create_tdv(name) for name in output_attrs}
 
-    def _set_tdv(self, tdv_list: list[TDimVariable]) -> None:
+    def register_hook(self, hook_point: _HookPoint, hook_func: Callable[Concatenate[Self, _P], None]) -> None:
+        """Register a function to run at a liability lifecycle hook point.
+
+        Args:
+            hook_point: Lifecycle hook point to register: ``on_time_change``,
+                ``roll_forward``, or ``finalize_period``.
+            hook_func: Callable receiving the liability as its first argument.
+        """
+        self._hooks[hook_point] = hook_func
+
+    def record_output_attrs(self, attrs: str | Iterable[str], /) -> None:
+        """Record selected liability attributes for the current period.
+
+        The attributes must be included in ``output_attrs`` when the liability
+        is initialized. Missing attributes and attributes not registered for
+        output are ignored.
+
+        Args:
+            attrs: One attribute name or an iterable of attribute names to
+                record for the current projection time.
+        """
         t = self.time
-        for item in tdv_list:
-            val = getattr(self, item.name, _MISSING)
-            if val is not _MISSING:
-                item[t] = val
-
-    def register_on_time_change_hook(self, hook_func: Callable[[Self], None], /) -> None:
-        self.on_time_change_hook.append(hook_func)
-
-    def register_roll_forward_hook(self, hook_func: Callable[[Self], None], /) -> None:
-        self.roll_forward_hook.append(hook_func)
-
-    def register_close_dealing_hook(self, hook_func: Callable[[Self], None], /) -> None:
-        self.close_dealing_hook.append(hook_func)
+        if isinstance(attrs, str):
+            attrs = (attrs,)
+        for key in attrs:
+            if (tdv := self.tdv_output_attrs.get(key)) is not None and (val := getattr(self, key, _MISSING)) is not _MISSING:
+                tdv[t] = val
 
     def _on_time_change(self) -> None:
         self._cash_flow = 0.0
-        for hook in self.on_time_change_hook:
+        if (hook := self._hooks.get("on_time_change")) is not None:
             hook(self)
 
-    @transition(require_all=LiabilityPhase.CLOSED, require_offset=-1, require_not=LiabilityPhase.ROLLED, mark=LiabilityPhase.ROLLED)
-    def roll_forward(self, **kwargs):
+    @transition(require_not=LiabilityPhase.ROLLED, mark=LiabilityPhase.ROLLED)
+    def roll_forward(self, *args: Any, **kwargs: Any) -> None:
+        """Advance the liability by one period.
+
+        If a ``roll_forward`` hook is registered, it is called with this
+        liability and any arguments passed to this method. The period cash flow
+        is then recorded at the current projection time.
+
+        Args:
+            *args: Positional arguments forwarded to the registered hook.
+            **kwargs: Keyword arguments forwarded to the registered hook.
         """
-        Roll the liability forward one period, updating variables and calculating cash flow.
-        """
-        for key, val in kwargs.items():
-            setattr(self, key, val)
-        for hook in self.roll_forward_hook:
-            hook(self)
+        if (hook := self._hooks.get("roll_forward")) is not None:
+            hook(self, *args, **kwargs)
         self.tdv_cash_flow[self.time] = self._cash_flow
-        self._set_tdv(self.tdv_list_bd)
 
-    @transition(require_all=LiabilityPhase.ROLLED, require_not=LiabilityPhase.CLOSED, mark=LiabilityPhase.CLOSED)
-    def close_dealing(self, **kwargs) -> None:
+    def finalize_period(self, *args: Any, **kwargs: Any) -> None:
+        """Perform final period calculations for the liability.
+
+        If a ``finalize_period`` hook is registered, it is called with this
+        liability and any arguments passed to this method.
+
+        Args:
+            *args: Positional arguments forwarded to the registered hook.
+            **kwargs: Keyword arguments forwarded to the registered hook.
         """
-        Update the liability after dealing, adjusting asset share.
-        """
-        for key, val in kwargs.items():
-            setattr(self, key, val)
-        for hook in self.close_dealing_hook:
-            hook(self)
-        self._set_tdv(self.tdv_list_ad)
+        if (hook := self._hooks.get("finalize_period")) is not None:
+            hook(self, *args, **kwargs)
 
     @property
     @transition(require_all=LiabilityPhase.ROLLED)

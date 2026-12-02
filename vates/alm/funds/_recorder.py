@@ -287,7 +287,7 @@ class AssetRecorder:
         """
         t = self.time
         if GLOBAL_CHECK_MODE != CheckMode.BYPASS:
-            phase = AssetPhase.ROLLED if when == "bd" else AssetPhase.CLOSED
+            phase = AssetPhase.ROLLED if when == "bd" else AssetPhase.FINALIZED
             for obj in self._objs:
                 obj.require_lifecycle(phase=phase)
 

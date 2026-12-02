@@ -29,12 +29,12 @@ class Bond(BaseAsset):
         risk_calc (BondRiskCalculator): Risk calculator.
     """
     __slots__ = ('_qty', '_params', '_market_price', '_amortized_cost_price', '_amort_rate', '_yield_curve', '_extra_spread',
-                 '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest'
+                 '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest',
                  '_purchase_amount', '_sale_proceeds', 'cash_flow_gen', 'pricer', 'risk_calc', '_n_clone',
                  'tdv_qty_default', 'tdv_qty_maturity', 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_extra_spread',
                  'tdv_coupon', 'tdv_principal', 'tdv_recovery', 'tdv_credit_loss', 'tdv_interest', 'tdv_market_price',
-                 'tdv_amortized_cost_price',
-                 'tdv_market_value_bd', 'tdv_amortized_cost_bd', 'tdv_market_value_ad', 'tdv_amortized_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+                 'tdv_amortized_cost_price', 'tdv_market_value_bd', 'tdv_amortized_cost_bd', 'tdv_market_value_ad',
+                 'tdv_amortized_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     
     def __init__(
@@ -236,7 +236,7 @@ class Bond(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.CLOSED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
+    @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
     def roll_forward(self, *, extra_spread: float | None = None, **kwargs) -> None:
         """
         Roll the bond forward one period, updating quantity, prices, and cash flows.
@@ -381,7 +381,7 @@ class Bond(BaseAsset):
         """
         raise NotImplementedError("Cannot buy bond by scaling existing instance.")
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of existing bonds.
@@ -460,8 +460,8 @@ class Bond(BaseAsset):
         """float: Cash received from selling the bond position during the period."""
         return self._sale_proceeds
 
-    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.CLOSED)
-    def close_dealing(self) -> None:
+    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.FINALIZED)
+    def finalize_period(self) -> None:
         """
         Update the bond after dealing, storing quantity and values.
         """

@@ -96,13 +96,13 @@ class FundAccount:
         """Cash balance holder used for unallocated cash and rebalancing operations."""
         return self._unalloc_cash
 
-    def accrue_unallocated_cash_interest(self, rate: float) -> None:
+    def accrue_unallocated_cash_interest(self, interest_rate: float) -> None:
         """Apply an interest rate to the unallocated-cash balance.
 
         Args:
-            rate (float): Periodic interest rate. For example, 0.01 represents 1%.
+            interest_rate (float): Periodic interest rate. For example, 0.01 represents 1%.
         """
-        self._unalloc_cash.accrue_interest(rate)
+        self._unalloc_cash.accrue_interest(interest_rate)
 
     @property
     def liabilities(self) -> ObjList[BaseLiability]:

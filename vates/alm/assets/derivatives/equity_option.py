@@ -166,7 +166,7 @@ class EquityOption(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.CLOSED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
+    @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
     def roll_forward(self, volatility: float | None = None, q: float | None = None, **kwargs) -> None:
         """
         Roll the equity option asset forward one period.
@@ -224,7 +224,7 @@ class EquityOption(BaseAsset):
             q=self._q, sigma=self._volatility, tau=self.os_term_m / 12
         )
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def buy_proportion(self, *args, **kwargs) -> None:
         """
         Not allowed for equity option. Raises NotImplementedError.
@@ -234,7 +234,7 @@ class EquityOption(BaseAsset):
         """
         raise NotImplementedError("Can not buy equity option by scaling existing instance.")
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the equity option asset.
@@ -296,8 +296,8 @@ class EquityOption(BaseAsset):
         self._n_clone += 1
         return clone
 
-    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.CLOSED)
-    def close_dealing(self, **kwargs) -> None:
+    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.FINALIZED)
+    def finalize_period(self, **kwargs) -> None:
         """
         Update the equity option asset after dealing.
         """

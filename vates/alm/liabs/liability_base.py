@@ -10,7 +10,6 @@ from vates.alm.econs import Currency
 
 class LiabilityPhase(Enum):
     ROLLED = auto()
-    CLOSED = auto()
 
 
 @time_synchronized("model_engine")
@@ -55,7 +54,7 @@ class BaseLiability(ABC):
         self._currency: Currency | None = currency
         self._entry_date: pd.Period = entry_date or self.period
         self._attr_aliases: dict[str, str] = attr_aliases or self.__class__._default_attr_aliases
-        self._lc: Lifecycle[LiabilityPhase] = Lifecycle[LiabilityPhase](created_phase=LiabilityPhase.CLOSED, created_at=self.time or 0)
+        self._lc: Lifecycle[LiabilityPhase] = Lifecycle[LiabilityPhase](created_phase=LiabilityPhase.ROLLED, created_at=self.time or 0)
         for key, val in kwargs.items():
             setattr(self, key, val)
 
@@ -78,10 +77,9 @@ class BaseLiability(ABC):
         """
         pass
 
-    @abstractmethod
-    def close_dealing(self, *args, **kwargs):
+    def finalize_period(self, *args, **kwargs):
         """
-        Abstract method to update the liability after dealing.
+        Method to perform calculations to finalize the liability period.
         """
         pass
 

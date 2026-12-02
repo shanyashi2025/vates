@@ -86,7 +86,7 @@ class Equity(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.CLOSED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
+    @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
     def roll_forward(self, **kwargs) -> None:
         """
         Roll the equity asset forward one period, updating value and dividend.
@@ -101,7 +101,7 @@ class Equity(BaseAsset):
         self.tdv_market_value_bd[t] = self._market_value
         self.tdv_historical_cost_bd[t] = self._historical_cost
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def buy_proportion(self, proportion: float) -> None:
         """
         Buy a proportion of the equity asset.
@@ -118,7 +118,7 @@ class Equity(BaseAsset):
         self._historical_cost += amount
         self._historical_cost = self._ensure_non_zero(self._historical_cost)
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.CLOSED)
+    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the equity asset.
@@ -182,8 +182,8 @@ class Equity(BaseAsset):
         self._n_clone += 1
         return clone
 
-    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.CLOSED)
-    def close_dealing(self, **kwargs) -> None:
+    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.FINALIZED)
+    def finalize_period(self, **kwargs) -> None:
         """
         Update the equity asset after dealing.
         """

@@ -21,10 +21,10 @@ def project_assets(model: ProjModelEngine, assets_df_dict: dict, econ_master: Ec
                 else:
                     ret_id = getattr(asset, "negative_cash_balance_ret_id")
                 ret = (1 + econ_master.econ_asm[ret_id]) ** (1 / 12) - 1
-                asset.roll_forward(rate_of_return=ret)
+                asset.roll_forward(interest_rate=ret)
             else:
                 asset.roll_forward()
-            asset.close_dealing()
+            asset.finalize_period()
 
 
 def asset_model(start_year: int, start_month: int, end_year: int, scenario: str, input_directories: list[str],
