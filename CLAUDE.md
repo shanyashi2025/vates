@@ -57,7 +57,7 @@ variables, and result reader, plus subpackages `alm`, `finmath`, `solvency`, `ut
   simulations into batches across a `ProcessPoolExecutor`; each batch runs simulations through a
   fresh engine instance, appending rows to per-batch `.stoch.csv` files. A `.stoch.stat.csv` is
   produced only when inputs include a `__stoch_setting__.json` with a `statistic` dict
-  (mean/std/median/max/min and `perc%`). The bound function is executed in worker processes, 
+  (mean/std/median/max/min and `percentile`). The bound function is executed in worker processes,
   so it must be top-level/picklable.
 
 - **`RunConfig`** (`vates/_core/_run_configuration.py`) — frozen dataclass with exhaustive validation

@@ -272,20 +272,17 @@ class ProjModelEngine:
         """Write the stochastic result."""
         if not self._run_config.is_write_stoch_result:
             return
-        tags = self.load_json('__stoch_variables__.json', default=None)
-        if tags is None:
+        output_config = self.load_json('__stoch_variables__.json', default=None)
+        if output_config is None:
             return
-        variables = self._proj_variable_mgr.filter(tags)
+        variables = self._proj_variable_mgr.filter(output_config)
         if not variables:
             return  # empty list
         variables.sort(key=lambda x: (x.tag, x.owner, x.name))
 
-        stoch_setting = self.load_json('__stoch_setting__.json', default={})
-        noy_mres = stoch_setting.get('number_of_years_monthly_results_retained', 0)
-
         periods = pd.period_range(start=self.START_DATE, end=self.END_DATE, freq='M')
-        periods_m = pd.period_range(
-            start=self.START_DATE, end=f'{min(self.START_YEAR + noy_mres, self.END_YEAR)}-{12}', freq='M')
+        n_mon = output_config.get('number_of_monthly_results', 0)
+        periods_m = pd.period_range(start=self.START_DATE, end=min(self.START_DATE + n_mon, self.END_DATE), freq="M")
         periods_y = pd.period_range(start=pd.Period(str(self.START_YEAR), freq='Y'),
                                     end=pd.Period(str(self.END_YEAR), freq='Y'), freq='Y')
         dates = list(map(lambda p: p.year * 100 + p.month, periods))

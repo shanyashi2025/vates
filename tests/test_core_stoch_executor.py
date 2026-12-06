@@ -180,8 +180,34 @@ class TestEndToEndRun:
         results = tmp_path / "results"
         assert (results / "stoch.stoch.stat.csv").is_file()
         stat = pd.read_csv(results / "stoch.stoch.stat.csv")
-        assert {"owner", "variable", "tag"}.issubset(stat.columns)
-        assert any("mean" in col or "std" in col for col in stat.columns)
+        assert stat.columns[:4].tolist() == ["owner", "variable", "tag", "statistic"]
+        assert stat["statistic"].tolist() == ["mean", "std"]
+        assert len(stat) == 2
+        assert all(":" not in col for col in stat.columns[4:])
+
+    def test_stat_file_avoids_fragmentation_warning_for_wide_date_columns(self, tmp_path):
+        self._write_stoch_input(tmp_path, statistic={"mean": "mean", "std": "std"})
+        se = _make_executor(tmp_path=tmp_path, input_directories=["inputs"])
+        results = se.RESULTS_DIRECTORY_PATH
+        results.mkdir(parents=True, exist_ok=True)
+
+        data = {
+            "owner": ["owner", "owner"],
+            "variable": ["balance", "balance"],
+            "tag": ["tag", "tag"],
+            "simulation": [1, 2],
+        }
+        for i in range(120):
+            data[f"date_{i}"] = [float(i), float(i + 2)]
+        stoch_file = results / "stoch.1.stoch.csv"
+        pd.DataFrame(data).to_csv(stoch_file, index=False)
+        se._result_files.add(stoch_file)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", pd.errors.PerformanceWarning)
+            se._write_stochastic_statistic()
+
+        assert not [warning for warning in caught if issubclass(warning.category, pd.errors.PerformanceWarning)]
 
     def test_no_stat_file_without_setting(self, tmp_path):
         # No `__stoch_setting__.json` at all -> statistic is None -> no stat file.

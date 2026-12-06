@@ -1,3 +1,4 @@
 {
+  "number_of_monthly_results": 12,
   "include": ["MonteCarlo"]
 }

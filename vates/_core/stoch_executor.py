@@ -5,6 +5,7 @@ import json
 import os
 import pandas as pd
 import traceback
+import warnings
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
@@ -328,13 +329,30 @@ class StochExecutor:
 
         stat_dict = stoch_setting['statistic']
         stat_funcs: dict[str, Any] = {stat: stat for stat in ['mean', 'std', 'median', 'max', 'min'] if stat in stat_dict}
-        if 'perc%' in stat_dict:
-            for q in stat_dict['perc%']:
-                if not 0 < q < 100: raise ValueError(f"Invalid perc%={q}, expected 0 to 100.")
-                stat_funcs[f"perc_{q}"] = lambda x, p=q: x.quantile(p / 100)
+        if 'percentile' in stat_dict:
+            for q in stat_dict['percentile']:
+                if 0 < q < 100:
+                    stat_funcs[f"perc_{q}"] = lambda x, p=q: x.quantile(p / 100)
+                else:
+                    warnings.warn(f"Invalid percentile={q}, expected 0 to 100.")
         agg_dict = {f"{col}:{stat}": (col, func) for col in time_cols for stat, func in stat_funcs.items()}
 
-        statistic = df.groupby(meta_cols).agg(**agg_dict).reset_index()  # pandas 3.3.x might warn PerformanceWarning
+        aggregated = df.groupby(meta_cols).agg(**agg_dict).reset_index()  # pandas 3.3.x might warn PerformanceWarning
+        statistic_frames = []
+        for stat in stat_funcs:
+            time_values = aggregated[
+                [f'{col}:{stat}' for col in time_cols]
+            ].set_axis(time_cols, axis='columns')
+            statistic_frame = pd.concat(
+                [
+                    aggregated[meta_cols],
+                    pd.Series(stat, index=aggregated.index, name='statistic'),
+                    time_values,
+                ],
+                axis=1,
+            )
+            statistic_frames.append(statistic_frame)
+        statistic = pd.concat(statistic_frames, ignore_index=True)
 
         output_file = self.RESULTS_DIRECTORY_PATH / f'{self._slug}.stoch.stat.csv'
         statistic.to_csv(output_file, index=False)
