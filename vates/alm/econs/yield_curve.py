@@ -46,7 +46,7 @@ class YieldCurve:
                                                            self._default_output_terms)
 
         self.tdv_spot_rates: TDimArrayVariable = make_proj_variable(
-            "spot_rate", owner=curve_id, group='yield_curve', dims=[self._output_terms], model_engine=model_engine)
+            "spot_rate", owner=curve_id, tag='yield_curve', dims=[self._output_terms], model_engine=model_engine)
         self._last_update: int = self.time or 0
 
     def update(self, *,

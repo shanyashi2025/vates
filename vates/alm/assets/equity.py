@@ -63,7 +63,7 @@ class Equity(BaseAsset):
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
 
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='equity')
+        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='equity')
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
         self.tdv_dividend: TDimVariable = create_tdv("dividend")
         self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")

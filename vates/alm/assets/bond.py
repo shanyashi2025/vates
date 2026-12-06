@@ -132,7 +132,7 @@ class Bond(BaseAsset):
                 raise ValueError(f"Bond {asset_id} amortized_cost_price {self._amortized_cost_price:.4f} != calculated {calc_price:.4f}.")
 
         # Initialize TDepVariable
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='bond')
+        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='bond')
         self.tdv_qty_default: TDimVariable = create_tdv("qty_default")
         self.tdv_qty_maturity: TDimVariable = create_tdv("qty_maturity")
         self.tdv_qty_bd: TDimVariable = create_tdv("qty_bd")

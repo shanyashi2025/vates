@@ -108,7 +108,7 @@ class EquityOption(BaseAsset):
                 raise ValueError(f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}.")
 
         # create array variables
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, group='equity_option')
+        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='equity_option')
         self.tdv_qty_bd: TDimVariable = create_tdv("qty_bd")
         self.tdv_qty_ad: TDimVariable = create_tdv("qty_ad")
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")

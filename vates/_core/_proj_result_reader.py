@@ -17,7 +17,6 @@ def proj_result(
     *,
     results_directory: str | Path,
     slug: str,
-    group: str,
     owner: str,
     variable: str,
     date: str | int | pd.Period | None = None,
@@ -29,7 +28,6 @@ def proj_result(
     *,
     results_directory: str | Path,
     slug: str,
-    group: str | None = None,
     owner: str | None = None,
     variable: str | None = None,
     date: str | int | pd.Period | None = None,
@@ -40,7 +38,6 @@ def proj_result(
     *,
     results_directory: str | Path,
     slug: str,
-    group: str | None = None,
     owner: str | None = None,
     variable: str | None = None,
     date: str | int | pd.Period | None = None,
@@ -48,15 +45,15 @@ def proj_result(
 
     df = ProjResultFileReader.load_proj_result(Path(results_directory) / f"{slug}.proj.csv")
 
-    if all(item is None for item in [group, owner, variable, date]):
+    if all(item is None for item in [owner, variable, date]):
         return df
 
-    required = {"group": group, "owner": owner, "variable": variable,}
+    required = {"owner": owner, "variable": variable,}
     missing = [k for k, v in required.items() if v is None]
     if missing:
         raise IndexError(f"Missing arguments: {missing}")
 
-    row_label = (group, owner, variable)
+    row_label = (owner, variable)
     if date is None:
         col_label = "constant"
     elif isinstance(date, pd.Period):
@@ -96,11 +93,8 @@ class ProjResultFileReader:
             entry = cls._cache.get(file_path)
             if force_reload or entry is None or entry.mtime != mtime or entry.size != size:
                 df = (
-                    pd.read_csv(
-                        file_path,
-                        encoding='utf-8',
-                        dtype={"group": str, "owner": str, "variable": str}).
-                    set_index(["group", "owner", "variable"]).
+                    pd.read_csv(file_path, encoding='utf-8', dtype={"owner": str, "variable": str}).
+                    set_index(["owner", "variable"]).
                     sort_index().
                     set_flags(allows_duplicate_labels=False)
                 )

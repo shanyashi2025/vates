@@ -40,7 +40,7 @@ class Spread:
             spread_id (str): spread identifier.
         """
         self.spread_id: str = spread_id
-        tdv_kwargs = {"model_engine": model_engine, "owner": spread_id, "group": 'spread'}
+        tdv_kwargs = {"model_engine": model_engine, "owner": spread_id, "tag": 'spread'}
         if tdv_additive_term_dim is None:
             self.tdv_add = make_proj_variable("additive_spread", **tdv_kwargs)
         else:  # store term structure

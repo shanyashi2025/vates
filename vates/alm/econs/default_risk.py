@@ -55,7 +55,7 @@ class DefaultRisk:
         self.default_risk_id: str = default_risk_id
         self._params: DefaultRiskParams = DefaultRiskParams(marginal_prob_of_default=0.0, loss_given_default=1.0,
                                                             pd_affects_decrement=pd_affects_decrement)
-        tdv_kwargs = {"model_engine": model_engine, "owner": default_risk_id, "group": 'default_risk'}
+        tdv_kwargs = {"model_engine": model_engine, "owner": default_risk_id, "tag": 'default_risk'}
         self.tdv_mpd = make_proj_variable("MPD", **tdv_kwargs)
         self.tdv_lgd = make_proj_variable("LGD", **tdv_kwargs)
         self._last_update: int = self.time or 0

@@ -1,17 +1,3 @@
 {
-  "cash": {
-    "include": "__ALL__"
-  },
-  "bond": {
-    "include": "__ALL__"
-  },
-  "equity": {
-    "include": "__ALL__"
-  },
-  "fund": {
-    "include": "__ALL__"
-  },
-  "rebalance": {
-    "include": "__ALL__"
-  }
+  "include": ["cash", "bond", "equity", "fund", "rebalance"]
 }

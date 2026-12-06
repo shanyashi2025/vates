@@ -67,16 +67,18 @@ from vates import ProjModelEngine, ScalarVariable, TDimVariable
 model = ProjModelEngine(slug='my_model', description='example model')
 model.configure_run(start_year=2025, end_year=2026, results_directory=r"results")
 
-const_var = ScalarVariable('const_var', owner="owner", group="group") @ model
-tdim_var = TDimVariable('tdim_var', owner="owner", group="group", max_t=model.MAX_T) @ model
+const_var = ScalarVariable('const_var', owner="owner", tag="demo") @ model
+tdim_var = TDimVariable('tdim_var', owner="owner", tag="demo", max_t=model.MAX_T) @ model
+
 
 @model.bind_projection
 def project(m: ProjModelEngine):
-    t = m.time
-    p = m.period
-    if t == 0:
-        const_var.result = m.START_YEAR * 100 + m.START_MONTH
-    tdim_var[t] = p.year * 100 + p.month + t / 100
+  t = m.time
+  p = m.period
+  if t == 0:
+    const_var.result = m.START_YEAR * 100 + m.START_MONTH
+  tdim_var[t] = p.year * 100 + p.month + t / 100
+
 
 model.run()
 
@@ -84,12 +86,11 @@ model.run()
 df = model.proj_result()
 print(df)
 
-# 2. read value of a specific cell (group + owner + variable + date)
+# 2. read value of a specific cell (owner + variable + date)
 val = model.proj_result(
-    group="group",
-    owner="owner",
-    variable="tdim_var",
-    date="202602",
+  owner="owner",
+  variable="tdim_var",
+  date="202602",
 )
 print(f"{val:.4f}")  # 202602.0200
 ```
@@ -107,11 +108,10 @@ df = proj_result(
 )
 print(df)
 
-# 2. Get value of a specific cell (group + owner + variable + date)
+# 2. Get value of a specific cell (owner + variable + date)
 val = proj_result(
     results_directory=r"results",
     slug="my_model",
-    group="group",
     owner="owner",
     variable="tdim_var",
     date="202602",
@@ -161,64 +161,64 @@ my_obj: time=12 and period=2026-12 are up to date.
 ```python
 from vates import ProjModelEngine, TDimVariable, time_synchronized
 
+
 @time_synchronized("m")
 class Portfolio:
-    time: int
+  time: int
 
-    def __init__(self, m: ProjModelEngine, name: str, initial_value: float) -> None:
-        self.name = name
-        self.account_value = TDimVariable("account_value", owner=name, group="demo", max_t=m.MAX_T) @ m
-        t = self.time
-        self.account_value[t] = initial_value
+  def __init__(self, m: ProjModelEngine, name: str, initial_value: float) -> None:
+    self.name = name
+    self.account_value = TDimVariable("account_value", owner=name, tag="demo", max_t=m.MAX_T) @ m
+    t = self.time
+    self.account_value[t] = initial_value
 
-    def roll_forward(self, monthly_rate: float, monthly_contribution: float) -> None:
-        t = self.time
-        self.account_value[t] = self.account_value[t - 1] * (1 + monthly_rate) + monthly_contribution
+  def roll_forward(self, monthly_rate: float, monthly_contribution: float) -> None:
+    t = self.time
+    self.account_value[t] = self.account_value[t - 1] * (1 + monthly_rate) + monthly_contribution
 
 
 def project(m: ProjModelEngine, portfolio_name: str, initial_account_value: float, monthly_contribution: float,
             annual_effective_rate: float) -> None:
-    if m.time == 0:
-        m.portfolio = Portfolio(m, name=portfolio_name, initial_value=initial_account_value)
-    else:
-        monthly_rate = (1 + annual_effective_rate) ** (1 / 12) - 1
-        m.portfolio.roll_forward(monthly_rate=monthly_rate, monthly_contribution=monthly_contribution)
+  if m.time == 0:
+    m.portfolio = Portfolio(m, name=portfolio_name, initial_value=initial_account_value)
+  else:
+    monthly_rate = (1 + annual_effective_rate) ** (1 / 12) - 1
+    m.portfolio.roll_forward(monthly_rate=monthly_rate, monthly_contribution=monthly_contribution)
 
 
 def main() -> None:
-    model = ProjModelEngine(
-        slug="first_projection", 
-        description="A simple monthly account-value projection"
-    )
-    model.configure_run(
-        start_year=2025, 
-        start_month=12, 
-        end_year=2026, 
-        end_month=12
-    )
-    model.bind_projection(project)
-    projection_kwargs = dict(
-        portfolio_name="portfolio",
-        initial_account_value=1_000.0,
-        annual_effective_rate=0.03,
-        monthly_contribution=100.0,
-    )
-    model.run(projection_kwargs=projection_kwargs)
+  model = ProjModelEngine(
+    slug="first_projection",
+    description="A simple monthly account-value projection"
+  )
+  model.configure_run(
+    start_year=2025,
+    start_month=12,
+    end_year=2026,
+    end_month=12
+  )
+  model.bind_projection(project)
+  projection_kwargs = dict(
+    portfolio_name="portfolio",
+    initial_account_value=1_000.0,
+    annual_effective_rate=0.03,
+    monthly_contribution=100.0,
+  )
+  model.run(projection_kwargs=projection_kwargs)
 
-    if not model.runlog["execution"]["success"]:
-        raise RuntimeError("The projection run failed; see the run log for details.")
+  if not model.runlog["execution"]["success"]:
+    raise RuntimeError("The projection run failed; see the run log for details.")
 
-    ending_value = model.proj_result(
-        group="demo", 
-        owner="portfolio", 
-        variable="account_value", 
-        date="202612"
-    )
-    print(f"Ending account value at 2026-12: {ending_value:.2f}")  # 2246.41
+  ending_value = model.proj_result(
+    owner="portfolio",
+    variable="account_value",
+    date="202612"
+  )
+  print(f"Ending account value at 2026-12: {ending_value:.2f}")  # 2246.41
 
 
 if __name__ == "__main__":
-    main()
+  main()
 ```
 
 #### 4. Stochastic Model

@@ -77,7 +77,7 @@ def project_funds(model: ProjModelEngine, esg_params: dict, esg_filename: str, a
 
     if t == model.MAX_T:
         for fund in model.fund_master.funds:
-            fund.bel = make_proj_variable('BEL', variable_type="c", model_engine=model, owner=fund.fund_id, group='fund')
+            fund.bel = make_proj_variable('BEL', variable_type="c", model_engine=model, owner=fund.fund_id, tag='EC')
             fund.bel.result = - np.dot(fund.liab_cf, model.deflators)
 
 

@@ -43,7 +43,7 @@ class EquityIndex:
         self._price_return_index_prev: float = float("nan")
         self._total_return: float= 0
         self._price_return: float= 0
-        tdv_kwargs = {"model_engine": model_engine, "owner": index_id, "group": 'equity_index'}
+        tdv_kwargs = {"model_engine": model_engine, "owner": index_id, "tag": 'equity_index'}
         self.tdv_tot_return_index = make_proj_variable("total_return_index", **tdv_kwargs)
         self.tdv_pri_return_index = make_proj_variable("price_return_index", **tdv_kwargs)
         self.tdv_dividend_yield = make_proj_variable("dividend_yield", **tdv_kwargs)

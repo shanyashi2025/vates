@@ -250,10 +250,10 @@ class ProjModelEngine:
         """Write the projection result."""
         if not self._run_config.is_write_proj_result:
             return
-        variables = self._proj_variable_mgr.filter(rule=self.load_json('__proj_variables__.json', default=None))
+        variables = self._proj_variable_mgr.filter(tags=self.load_json('__proj_variables__.json', default=None))
         if not variables:
             return  # empty list
-        variables.sort(key=lambda x: (x.group, x.owner, x.name))
+        variables.sort(key=lambda x: (x.tag, x.owner, x.name))
 
         periods = pd.period_range(start=self.START_DATE, end=self.END_DATE, freq='M')
         period_col_list = list(map(lambda p: p.year * 100 + p.month, periods))
@@ -261,25 +261,24 @@ class ProjModelEngine:
         output_file = self.RESULTS_DIRECTORY_PATH / f'{self._slug}.proj.csv'
         with open(output_file, 'w', newline='', encoding='utf-8-sig') as csvfile:
             writer = csv.writer(csvfile)
-            writer.writerow(['group', 'owner', 'variable', 'constant'] + period_col_list)
+            writer.writerow(['owner', 'variable', 'tag', 'constant'] + period_col_list)
             for v in variables:
-                meta_col = [v.group, v.owner]
                 for label, result in self._proj_variable_mgr.iter_label_result(v):
                     result_ls = ([''] + result.tolist()) if v.is_tdim else [result]
-                    writer.writerow(meta_col + [label] + result_ls)
+                    writer.writerow([v.owner, label, v.tag] + result_ls)
         self._result_files.add(output_file)
 
     def _write_stochastic_result(self) -> None:
         """Write the stochastic result."""
         if not self._run_config.is_write_stoch_result:
             return
-        rule = self.load_json('__stoch_variables__.json', default=None)
-        if rule is None:
+        tags = self.load_json('__stoch_variables__.json', default=None)
+        if tags is None:
             return
-        variables = self._proj_variable_mgr.filter(rule)
+        variables = self._proj_variable_mgr.filter(tags)
         if not variables:
             return  # empty list
-        variables.sort(key=lambda x: (x.group, x.owner, x.name))
+        variables.sort(key=lambda x: (x.tag, x.owner, x.name))
 
         stoch_setting = self.load_json('__stoch_setting__.json', default={})
         noy_mres = stoch_setting.get('number_of_years_monthly_results_retained', 0)
@@ -303,12 +302,11 @@ class ProjModelEngine:
             writer = csv.writer(csvfile)
             sim = self._run_config.simulation
             if is_write_header:
-                writer.writerow(['simulation', 'group', 'owner', 'variable', 'constant'] + dates_m + dates_y)
+                writer.writerow(['simulation', 'owner', 'variable', 'tag', 'constant'] + dates_m + dates_y)
             for v in variables:
-                meta_col = ([sim] if sim else []) + [v.group, v.owner]
                 for label, result in self._proj_variable_mgr.iter_label_result(v):
                     result_ls = ([''] + result[indices].tolist()) if v.is_tdim else [result]
-                    writer.writerow(meta_col + [label] + result_ls)
+                    writer.writerow([sim, v.owner, label, v.tag] + result_ls)
 
         self._result_files.add(output_file)
 
@@ -523,13 +521,13 @@ class ProjModelEngine:
         ...
 
     @overload
-    def proj_result(self, *, group: str, owner: str, variable: str, date: str | int | None = None) -> float:
+    def proj_result(self, *, owner: str, variable: str, date: str | int | None = None) -> float:
         ...
 
-    def proj_result(self, *, group: str | None = None, owner: str | None = None, variable: str | None = None,
+    def proj_result(self, *, owner: str | None = None, variable: str | None = None,
                     date: str | int | None = None) -> pd.DataFrame | Any:
         return proj_result(results_directory=self.RESULTS_DIRECTORY_PATH, slug=self.SLUG,
-                           group=group, owner=owner, variable=variable, date=date)
+                           owner=owner, variable=variable, date=date)
 
     def __setattr__(self, name, value):
         if hasattr(self, '_initialized'):

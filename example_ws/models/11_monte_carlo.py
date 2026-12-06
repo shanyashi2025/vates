@@ -32,8 +32,8 @@ def project_portfolios(model: ProjModelEngine, risk_free_rate, n_assets, mu, sig
                 'rebalance_freq': params['rebalance_freq'],
                 'asset_amount': ibal * params['weight'],
                 'rfa_amount': ibal * params['rfawgt'],
-                'balance': make_proj_variable("balance", model_engine=model, owner=key, group='MonteCarlo'),
-                'return': make_proj_variable("return", model_engine=model, owner=key, group='MonteCarlo'),
+                'balance': make_proj_variable("balance", model_engine=model, owner=key, tag='MonteCarlo'),
+                'return': make_proj_variable("return", model_engine=model, owner=key, tag='MonteCarlo'),
                 'sum_ret': 0.0,
                 'sum_sqret': 0.0
             }
@@ -77,7 +77,7 @@ def project_portfolios(model: ProjModelEngine, risk_free_rate, n_assets, mu, sig
             std_return = std_return * math.sqrt(12)  # annualized
             sharp_ratio = (mean_return - risk_free_rate) / std_return
 
-            cv_kwargs = {"variable_type": "c", "model_engine": model, "owner": port_name, "group": 'MonteCarlo'}
+            cv_kwargs = {"variable_type": "c", "model_engine": model, "owner": port_name, "tag": 'MonteCarlo'}
             port_var['twrr'] = make_proj_variable('twrr', **cv_kwargs)
             port_var['mean_return'] = make_proj_variable('mean_return', **cv_kwargs)
             port_var['std_return'] = make_proj_variable('std_return', **cv_kwargs)
@@ -171,11 +171,11 @@ def port_monte_carlo_stoch(simulations: str, start_year: int, start_month: int, 
     if not has_matplotlib:
         print(f"`matplotlib` library is not installed, can't plot simulation path.")
     else: # has_matplotlib:
-        # === Plot portfolio balance simualtion path ===
+        # === Plot portfolio balance simulation path ===
         import glob
         import matplotlib.pyplot as plt
 
-        # === Plot portfolio balance simualtion path ===
+        # === Plot portfolio balance simulation path ===
         print(f"Started to plot simulation path ...")
         stoch_files = glob.glob(f'{model.RESULTS_DIRECTORY_PATH}/{model.SLUG}*.stoch.csv')
         df_all = pd.concat((pd.read_csv(f) for f in stoch_files), ignore_index=True)
@@ -188,7 +188,7 @@ def port_monte_carlo_stoch(simulations: str, start_year: int, start_month: int, 
         axes = axes.flatten()
 
         for i, port in enumerate(portfolio_params):
-            rows = ((df_all["group"] == 'MonteCarlo') & (df_all["owner"] == port) & (df_all["variable"] == 'balance'))
+            rows = ((df_all["tag"] == 'MonteCarlo') & (df_all["owner"] == port) & (df_all["variable"] == 'balance'))
             df = df_all.loc[rows, cols]
 
             mean = df.mean()

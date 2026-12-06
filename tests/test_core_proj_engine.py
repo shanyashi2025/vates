@@ -292,8 +292,8 @@ class TestAttachProjVariable:
     def test_attach_proj_variable(self, make_configured, tmp_path):
         m = make_configured(tmp_path)
         assert len(m.proj_variables) == 0
-        v1 = ScalarVariable("const", owner="owner", group="group")
-        v2 = TDimVariable("tdim", owner="owner", group="group", max_t=m.MAX_T)
+        v1 = ScalarVariable("const", owner="owner", tag="tag")
+        v2 = TDimVariable("tdim", owner="owner", tag="tag", max_t=m.MAX_T)
         m.attach_proj_variable(v1)
         m.attach_proj_variable(v2)
         assert len(m.proj_variables) == 2
@@ -303,11 +303,39 @@ class TestAttachProjVariable:
     def test_duplicate_attach_ignored_silently(self, make_configured, tmp_path):
         m = make_configured(tmp_path)
         assert len(m.proj_variables) == 0
-        v = ScalarVariable("const", owner="owner", group="group")
+        v = ScalarVariable("const", owner="owner", tag="tag")
         m.attach_proj_variable(v)
         assert len(m.proj_variables) == 1
         m.attach_proj_variable(v)
         assert len(m.proj_variables) == 1
+
+    def test_filter_without_include_or_exclude_warns_and_keeps_all(self, make_configured, tmp_path):
+        m = make_configured(tmp_path)
+        variables = [
+            ScalarVariable("const_a", owner="owner", tag="tag_a"),
+            ScalarVariable("const_b", owner="owner", tag="tag_b"),
+        ]
+        for variable in variables:
+            m.attach_proj_variable(variable)
+
+        with pytest.warns(UserWarning, match="Neither 'include' nor 'exclude'"):
+            filtered = m._proj_variable_mgr.filter({})
+
+        assert filtered == variables
+
+    def test_filter_with_include_and_exclude_warns_and_uses_include(self, make_configured, tmp_path):
+        m = make_configured(tmp_path)
+        variables = [
+            ScalarVariable("const_a", owner="owner", tag="tag_a"),
+            ScalarVariable("const_b", owner="owner", tag="tag_b"),
+        ]
+        for variable in variables:
+            m.attach_proj_variable(variable)
+
+        with pytest.warns(UserWarning, match="Both 'include' and 'exclude'"):
+            filtered = m._proj_variable_mgr.filter({"include": ["tag_a"], "exclude": ["tag_a"]})
+
+        assert filtered == [variables[0]]
 
     @pytest.mark.parametrize("bad", [42, "foo", 3.14])
     def test_wrong_type_rejected(self, make_configured, tmp_path, bad):
@@ -320,18 +348,18 @@ class TestAttachProjVariable:
     def test_rmatmul(self, make_configured, tmp_path):
         m = make_configured(tmp_path)
         assert len(m.proj_variables) == 0
-        v1 = ScalarVariable("const", owner="owner", group="group")
+        v1 = ScalarVariable("const", owner="owner", tag="tag")
         v2 = v1 @ m
         assert v2 is v1
         assert len(m.proj_variables) == 1
         m.attach_proj_variable(v1)
         assert len(m.proj_variables) == 1
-        v3 = ScalarVariable("const", owner="owner", group="group") @ m
+        v3 = ScalarVariable("const", owner="owner", tag="tag") @ m
         assert len(m.proj_variables) == 2
 
     def test_wrong_matmul(self, make_configured, tmp_path):
         m = make_configured(tmp_path)
-        v = ScalarVariable("const", owner="owner", group="group")
+        v = ScalarVariable("const", owner="owner", tag="tag")
         with pytest.raises(TypeError, match="unsupported operand"):
             m @ v
         with pytest.raises(TypeError, match="unsupported operand"):
@@ -339,8 +367,8 @@ class TestAttachProjVariable:
 
     def test_dead_variable_dropped_automatically(self, make_configured, tmp_path):
         m = make_configured(tmp_path)
-        dead = ScalarVariable("const", owner="owner", group="group") @ m
-        live = [ScalarVariable("const", owner="owner", group="group") @ m for _ in range(4)]
+        dead = ScalarVariable("const", owner="owner", tag="tag") @ m
+        live = [ScalarVariable("const", owner="owner", tag="tag") @ m for _ in range(4)]
         assert len(m.proj_variables) == 5
 
         del dead
@@ -348,7 +376,7 @@ class TestAttachProjVariable:
         assert len(m.proj_variables) == 4
         assert len(m._proj_variable_mgr._proj_variables) == 5
 
-        m.attach_proj_variable(ScalarVariable("const", owner="owner", group="group"))
+        m.attach_proj_variable(ScalarVariable("const", owner="owner", tag="tag"))
         gc.collect()
         assert len(m.proj_variables) == 4
         assert len(m._proj_variable_mgr._proj_variables) == 6

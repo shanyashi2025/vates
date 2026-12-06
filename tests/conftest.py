@@ -70,13 +70,13 @@ def add_variables():
     """Helper that attaches a scalar `ScalarVariable` and a scalar `TDimVariable`
     to an engine (must be called after `configure_run`)."""
 
-    def _add(*, owner="owner", group="group",
+    def _add(*, owner="owner", tag="tag",
              const_name="const_var", tdim_name="tdim_var"):
-        cvar = ScalarVariable(const_name, owner=owner, group=group)
+        cvar = ScalarVariable(const_name, owner=owner, tag=tag)
         tvar = TDimVariable(
             tdim_name,
             owner=owner,
-            group=group,
+            tag=tag,
             max_t=(DEFAULT_END_YEAR - DEFAULT_START_YEAR) * 12,
         )
         return cvar, tvar
@@ -86,10 +86,10 @@ def add_variables():
 
 @pytest.fixture(autouse=True)
 def clean_variable_cached():
-    ScalarVariable._ng_cache = set()
-    ConstantArrayVariable._ng_cache = set()
+    ScalarVariable._nt_cache = set()
+    ConstantArrayVariable._nt_cache = set()
     ConstantArrayVariable._dims_cache = set()
-    TDimVariable._ng_cache = set()
-    TDimArrayVariable._ng_cache = set()
+    TDimVariable._nt_cache = set()
+    TDimArrayVariable._nt_cache = set()
     TDimArrayVariable._dims_cache = set()
     yield

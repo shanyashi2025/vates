@@ -24,7 +24,7 @@ class MinCapUnit:
         self._last_calculate: int | None = None
 
         create_tdv = lambda varname: make_proj_variable(varname, model_engine=model_engine, owner=tdv_owner,
-                                                        group='CROSS_MC')
+                                                        tag='CROSS_MC')
         self.tdv_min_cap: TDimVariable = create_tdv("minimum_capital")
         self.tdv_life_mc: TDimVariable = create_tdv("life_mc")
         self.tdv_nonlife_mc: TDimVariable = create_tdv("nonlife_mc")
@@ -106,7 +106,7 @@ class MinCapConsolidator:
         self._min_cap: float = 0.0
         self._last_calculate: int | None = None
 
-        create_tdv = lambda varname: make_proj_variable(varname, model_engine=model_engine, owner=tdv_owner, group='CROSS_MC')
+        create_tdv = lambda varname: make_proj_variable(varname, model_engine=model_engine, owner=tdv_owner, tag='CROSS_MC')
         self.tdv_min_cap: TDimVariable = create_tdv("minimum_capital")
         self.tdv_life_mc: TDimVariable = create_tdv("life_mc")
         self.tdv_nonlife_mc: TDimVariable = create_tdv("nonlife_mc")

@@ -323,7 +323,7 @@ class StochExecutor:
         if len(stoch_file_paths) == 0: return
 
         df = pd.concat((pd.read_csv(f) for f in stoch_file_paths), ignore_index=True)
-        meta_cols = ['group', 'owner', 'variable']
+        meta_cols = ['owner', 'variable', 'tag']
         time_cols = [col for col in df.columns if col not in meta_cols + ['simulation']]
 
         stat_dict = stoch_setting['statistic']

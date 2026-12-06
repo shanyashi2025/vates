@@ -103,7 +103,7 @@ def make_proj_variable(
     model_engine: ProjModelEngine | None = None,
     variable_type: Literal["constant", "c"],
     owner: str,
-    group: str,
+    tag: str | None = None,
 ) -> ScalarVariable:
     ...
 
@@ -115,7 +115,7 @@ def make_proj_variable(
     model_engine: ProjModelEngine | None = None,
     variable_type: Literal["constant", "c"],
     owner: str,
-    group: str,
+    tag: str | None = None,
     dims: list | tuple,
 ) -> ConstantArrayVariable:
     ...
@@ -128,7 +128,7 @@ def make_proj_variable(
     model_engine: ProjModelEngine | None = None,
     variable_type: Literal["t", "time_dimensioned"] = "t",
     owner: str,
-    group: str,
+    tag: str | None = None,
 ) -> TDimVariable:
     ...
 
@@ -140,7 +140,7 @@ def make_proj_variable(
     model_engine: ProjModelEngine | None = None,
     variable_type: Literal["t", "time_dimensioned"] = "t",
     owner: str,
-    group: str,
+    tag: str | None = None,
     dims: list | tuple,
 ) -> TDimArrayVariable:
     ...
@@ -152,7 +152,7 @@ def make_proj_variable(
     model_engine: ProjModelEngine | None = None,
     variable_type: Literal["constant", "c", "tdim", "t", "time_dimensioned"] = "t",
     owner: str,
-    group: str,
+    tag: str | None = None,
     dims: list | tuple | None = None,
 ) -> ScalarVariable | ConstantArrayVariable | TDimVariable | TDimArrayVariable:
     if not isinstance(variable_type, str):
@@ -162,6 +162,6 @@ def make_proj_variable(
 
     model_engine = model_engine or get_fallback_engine()
     max_t = model_engine.MAX_T if not variable_type.lower() in ("constant", "c") else None
-    var = make_variable(name, owner=owner, group=group, max_t=max_t, dims=dims)
+    var = make_variable(name, owner=owner, tag=str(tag), max_t=max_t, dims=dims)
 
     return var @ model_engine

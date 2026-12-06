@@ -88,14 +88,14 @@ class AssetRecorder:
 
         # Initialize time-dimensioned variables for output
         # dims = None
-        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='fund')
+        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund')
         self.tdv_tot_cf: TDimVariable = create_tdv("totass_cash_flow")
         self.tdv_tot_mv_bd: TDimVariable = create_tdv("totass_mv_bd")
         self.tdv_tot_mv_ad: TDimVariable = create_tdv("totass_mv_ad")
 
         if metrics:
             # dims = metrics
-            create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='fund',
+            create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund',
                                                       dims=[metrics])
             self.tdv_tot_rv_bd: TDimArrayVariable = create_tdv("totass_rep_value_bd")
             self.tdv_tot_rv_ad: TDimArrayVariable = create_tdv("totass_rep_value_ad")
@@ -105,14 +105,14 @@ class AssetRecorder:
             self.tdv_tot_ror_pc_ad: TDimArrayVariable = create_tdv("%totass_ror_ad")
         if categories:
             # dims = categories
-            create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='fund',
+            create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund',
                                                       dims=[categories])
             self.tdv_cat_cf: TDimArrayVariable = create_tdv("asset_cash_flow")
             self.tdv_cat_mv_bd: TDimArrayVariable = create_tdv("asset_mv_bd")
             self.tdv_cat_mv_ad: TDimArrayVariable = create_tdv("asset_mv_ad")
         if categories and metrics:
             # dims = categories, metrics
-            create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='fund',
+            create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund',
                                                       dims=[categories, metrics])
             self.tdv_cat_rv_bd: TDimArrayVariable = create_tdv("asset_rep_value_bd")
             self.tdv_cat_rv_ad: TDimArrayVariable = create_tdv("asset_rep_value_ad")
@@ -121,8 +121,8 @@ class AssetRecorder:
             self.tdv_cat_ret_ad: TDimArrayVariable = create_tdv("asset_inv_ret_ad")
             self.tdv_cat_ror_pc_ad: TDimArrayVariable = create_tdv("%asset_ror_ad")
 
-        self.tdv_tot_size = make_proj_variable("total_size", model_engine=model_engine, owner=name, group='rebalance')
-        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='rebalance',
+        self.tdv_tot_size = make_proj_variable("total_size", model_engine=model_engine, owner=name, tag='rebalance')
+        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='rebalance',
                                                   dims=[self.allocation_group_keys])
         self.tdv_size_bd = create_tdv("size_bd")
         self.tdv_size_ad = create_tdv("size_ad")
@@ -411,7 +411,7 @@ class LiabilityRecorder:
         self.tot_cf: float = float("nan")
 
         # Initialize time-dimensioned variables for output
-        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='fund')
+        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund')
         self.tdv_tot_cf: TDimVariable = create_tdv("totliab_cash_flow")
         self.tdv_tot_attrs_bd: list[TDimVariable] = [
             create_tdv(f"totliab_{name}") for name in self.output_attrs_bd]
@@ -475,12 +475,12 @@ class OtherRecorder:
                  other_cash_flow_kinds: list[str] | tuple[str, ...]):
         self.other_cash_flow_dict: dict[str, float] = {kind: 0.0 for kind in other_cash_flow_kinds}
         # Initialize time-dimensioned variables for output
-        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, group='fund')
+        create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund')
         self.tdv_other_cash_flow_dict: dict[str, TDimVariable] = {
             kind: create_tdv(kind) for kind in other_cash_flow_kinds
         }
         self.tdv_unalloc_cash: TDimArrayVariable = make_proj_variable(
-            "unallocated_cash", model_engine=model_engine, owner=name, group='fund', dims=[("bd", "ad", "eop")])
+            "unallocated_cash", model_engine=model_engine, owner=name, tag='fund', dims=[("bd", "ad", "eop")])
 
     def record_unalloc_cash(self, value: float, when: Literal["bd", "ad", "eop"]) -> None:
         tup = ("bd", "ad", "eop")

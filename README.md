@@ -115,8 +115,9 @@ from vates import ProjModelEngine, ScalarVariable, TDimVariable
 model = ProjModelEngine(slug='my_model', description='example model')
 model.configure_run(start_year=2025, end_year=2026, results_directory=r"results")
 
-const_var = ScalarVariable('const_var', owner="owner", group="group") @ model
-tdim_var = TDimVariable('tdim_var', owner="owner", group="group", max_t=model.MAX_T) @ model
+const_var = ScalarVariable('const_var', owner="owner", tag="demo") @ model
+tdim_var = TDimVariable('tdim_var', owner="owner", tag="demo", max_t=model.MAX_T) @ model
+
 
 @model.bind_projection
 def project(m: ProjModelEngine):
@@ -126,15 +127,15 @@ def project(m: ProjModelEngine):
         const_var.result = m.START_YEAR * 100 + m.START_MONTH
     tdim_var[t] = p.year * 100 + p.month + t / 100
 
+
 model.run()
 
 # 1. read the entire results 
 df = model.proj_result()
 print(df)
 
-# 2. read value of a specific cell (group + owner + variable + date)
+# 2. read value of a specific cell (owner + variable + date)
 val = model.proj_result(
-    group="group",
     owner="owner",
     variable="tdim_var",
     date="202602",
@@ -155,11 +156,10 @@ df = proj_result(
 )
 print(df)
 
-# 2. Get value of a specific cell (group + owner + variable + date)
+# 2. Get value of a specific cell (owner + variable + date)
 val = proj_result(
     results_directory=r"results",
     slug="my_model",
-    group="group",
     owner="owner",
     variable="tdim_var",
     date="202602",
@@ -209,13 +209,14 @@ my_obj: time=12 and period=2026-12 are up to date.
 ```python
 from vates import ProjModelEngine, TDimVariable, time_synchronized
 
+
 @time_synchronized("m")
 class Portfolio:
     time: int
 
     def __init__(self, m: ProjModelEngine, name: str, initial_value: float) -> None:
         self.name = name
-        self.account_value = TDimVariable("account_value", owner=name, group="demo", max_t=m.MAX_T) @ m
+        self.account_value = TDimVariable("account_value", owner=name, tag="demo", max_t=m.MAX_T) @ m
         t = self.time
         self.account_value[t] = initial_value
 
@@ -235,13 +236,13 @@ def project(m: ProjModelEngine, portfolio_name: str, initial_account_value: floa
 
 def main() -> None:
     model = ProjModelEngine(
-        slug="first_projection", 
+        slug="first_projection",
         description="A simple monthly account-value projection"
     )
     model.configure_run(
-        start_year=2025, 
-        start_month=12, 
-        end_year=2026, 
+        start_year=2025,
+        start_month=12,
+        end_year=2026,
         end_month=12
     )
     model.bind_projection(project)
@@ -257,9 +258,8 @@ def main() -> None:
         raise RuntimeError("The projection run failed; see the run log for details.")
 
     ending_value = model.proj_result(
-        group="demo", 
-        owner="portfolio", 
-        variable="account_value", 
+        owner="portfolio",
+        variable="account_value",
         date="202612"
     )
     print(f"Ending account value at 2026-12: {ending_value:.2f}")  # 2246.41

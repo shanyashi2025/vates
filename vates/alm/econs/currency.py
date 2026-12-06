@@ -36,7 +36,7 @@ class Currency:
         self._fx_rate: float = fx_rate
         self._fx_rate_prev: float = float("nan")
         self._appreciate: float = 0
-        self.tdv_fx_rate = make_proj_variable("fx_rate", model_engine=model_engine, owner=currency_id, group='currency')
+        self.tdv_fx_rate = make_proj_variable("fx_rate", model_engine=model_engine, owner=currency_id, tag='currency')
         self._last_update: int = self.time or 0
 
     @property

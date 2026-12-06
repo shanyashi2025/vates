@@ -1,5 +1,3 @@
 {
-  "MonteCarlo": {
-    "include": "__ALL__"
-  }
+  "include": ["MonteCarlo"]
 }

@@ -1,4 +1,5 @@
 import numpy as np
+import warnings
 import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
@@ -66,7 +67,7 @@ class BaseProjVariable(ABC):
 
     name: str
     owner: str
-    group: str
+    tag: str
     is_tdim: bool
     dims: tuple[tuple[str, ...], ...]
     result: float | int | np.ndarray | None
@@ -103,14 +104,14 @@ class ScalarVariable(BaseProjVariable):
     Holds a scalar that does not vary over time.
 
     Attributes:
-        _ng (tuple[str, str]): Variable name and group used in outputs.
+        _nt (tuple[str, str]): Variable name and tag used in outputs.
         _owner (str): Variable owner used in outputs.
         _result: Stored scalar value.
     """
 
-    __slots__ = ('_ng', '_owner', '_result',)
+    __slots__ = ('_nt', '_owner', '_result',)
     is_tdim = False
-    _ng_cache: set[tuple[str, str]] = set()
+    _nt_cache: set[tuple[str, str]] = set()
     dims = ()
 
     def __init__(
@@ -119,7 +120,7 @@ class ScalarVariable(BaseProjVariable):
         /,
         *,
         owner: str,
-        group: str,
+        tag: str,
     ):
         """
         Initialize the Scalar Variable.
@@ -127,19 +128,19 @@ class ScalarVariable(BaseProjVariable):
         Args:
             name (str): Variable name.
             owner (str): Variable owner.
-            group (str): Variable group.
+            tag (str): Variable tag.
         """
-        self._ng: tuple[str, str] = _maybe_hit_dim_cache((name, group), self._ng_cache)
+        self._nt: tuple[str, str] = _maybe_hit_dim_cache((name, tag), self._nt_cache)
         self._owner: str = owner
         self._result = None
 
     @property
     def name(self) -> str:
-        return self._ng[0]
+        return self._nt[0]
 
     @property
-    def group(self) -> str:
-        return self._ng[1]
+    def tag(self) -> str:
+        return self._nt[1]
 
     @property
     def owner(self) -> str:
@@ -177,16 +178,16 @@ class ConstantArrayVariable(BaseProjVariable):
     Dimension labels can be provided as lists, tuples or Enums; they are used in CSV output.
 
     Attributes:
-        _ng (tuple[str, str]): Variable name and group used in outputs.
+        _nt (tuple[str, str]): Variable name and tag used in outputs.
         _owner (str): Variable owner used in outputs.
         _dims (tuple[tuple[str, ...], ...]): Dimension labels.
         _ndim (int): Number of dimensions.
         _result: Stored value.
     """
 
-    __slots__ = ('_ng', '_owner', '_dims', '_ndim', '_result',)
+    __slots__ = ('_nt', '_owner', '_dims', '_ndim', '_result',)
     is_tdim = False
-    _ng_cache: set[tuple[str, str]] = set()
+    _nt_cache: set[tuple[str, str]] = set()
     _dims_cache: set[tuple[tuple[str, ...], ...]] = set()
 
     def __init__(
@@ -195,7 +196,7 @@ class ConstantArrayVariable(BaseProjVariable):
         /,
         *,
         owner: str,
-        group: str,
+        tag: str,
         dims: list[DimItem] | tuple[DimItem, ...]
     ):
         """
@@ -204,10 +205,10 @@ class ConstantArrayVariable(BaseProjVariable):
         Args:
             name (str): Variable name.
             owner (str): Variable owner.
-            group (str): Variable group.
+            tag (str): Variable tag.
             dims (list[DimItem] | tuple[DimItem, ...]): Dimensions.
         """
-        self._ng: tuple[str, str] = _maybe_hit_dim_cache((name, group), self._ng_cache)
+        self._nt: tuple[str, str] = _maybe_hit_dim_cache((name, tag), self._nt_cache)
         self._owner: str = owner
         self._dims: tuple[tuple[str, ...], ...] = _resolve_dims(dims, self._dims_cache)
         self._ndim: int = len(self._dims)
@@ -215,11 +216,11 @@ class ConstantArrayVariable(BaseProjVariable):
 
     @property
     def name(self) -> str:
-        return self._ng[0]
+        return self._nt[0]
 
     @property
-    def group(self) -> str:
-        return self._ng[1]
+    def tag(self) -> str:
+        return self._nt[1]
 
     @property
     def owner(self) -> str:
@@ -267,14 +268,14 @@ class TDimVariable(BaseProjVariable):
     Values are stored for each `t` from 0 to `max_t` (inclusive).
 
     Attributes:
-        _ng (tuple[str, str]): Variable name and group used in outputs.
+        _nt (tuple[str, str]): Variable name and tag used in outputs.
         _owner (str): Variable owner used in outputs.
         _result (np.ndarray): Values across time and optional dimensions.
     """
 
-    __slots__ = ('_ng', '_owner', '_result',)
+    __slots__ = ('_nt', '_owner', '_result',)
     is_tdim = True
-    _ng_cache: set[tuple[str, str]] = set()
+    _nt_cache: set[tuple[str, str]] = set()
     dims = ()
 
     def __init__(
@@ -283,7 +284,7 @@ class TDimVariable(BaseProjVariable):
         /,
         *,
         owner: str,
-        group: str,
+        tag: str,
         max_t: int,
     ):
         """
@@ -292,20 +293,20 @@ class TDimVariable(BaseProjVariable):
         Args:
             name (str): Variable name.
             owner (str): Variable owner.
-            group (str): Variable group.
+            tag (str): Variable tag.
             max_t (int): Max time.
         """
-        self._ng: tuple[str, str] = _maybe_hit_dim_cache((name, group), self._ng_cache)
+        self._nt: tuple[str, str] = _maybe_hit_dim_cache((name, tag), self._nt_cache)
         self._owner: str = owner
         self._result = np.zeros(max_t + 1)
 
     @property
     def name(self) -> str:
-        return self._ng[0]
+        return self._nt[0]
 
     @property
-    def group(self) -> str:
-        return self._ng[1]
+    def tag(self) -> str:
+        return self._nt[1]
 
     @property
     def owner(self) -> str:
@@ -343,16 +344,16 @@ class TDimArrayVariable(BaseProjVariable):
     are supported and preserved for CSV output.
 
     Attributes:
-        _ng (tuple[str, str]): Variable name and group used in outputs.
+        _nt (tuple[str, str]): Variable name and tag used in outputs.
         _owner (str): Variable owner used in outputs.
         _dims (tuple[tuple[str, ...], ...]): Dimension labels.
         _ndim (int): Number of dimensions.
         _result (np.ndarray): Values across time and optional dimensions.
     """
 
-    __slots__ = ('_ng', '_owner', '_dims', '_ndim', '_result',)
+    __slots__ = ('_nt', '_owner', '_dims', '_ndim', '_result',)
     is_tdim = True
-    _ng_cache: set[tuple[str, str]] = set()
+    _nt_cache: set[tuple[str, str]] = set()
     _dims_cache: set[tuple[tuple[str, ...], ...]] = set()
 
     def __init__(
@@ -361,7 +362,7 @@ class TDimArrayVariable(BaseProjVariable):
         /,
         *,
         owner: str,
-        group: str,
+        tag: str,
         dims: list[DimItem] | tuple[DimItem, ...],
         max_t: int,
     ):
@@ -371,11 +372,11 @@ class TDimArrayVariable(BaseProjVariable):
         Args:
             name (str): Variable name.
             owner (str): Variable owner.
-            group (str): Variable group.
+            tag (str): Variable tag.
             dims (list[DimItem] | tuple[DimItem, ...]): Dimensions.
             max_t (int): Max time.
         """
-        self._ng: tuple[str, str] = _maybe_hit_dim_cache((name, group), self._ng_cache)
+        self._nt: tuple[str, str] = _maybe_hit_dim_cache((name, tag), self._nt_cache)
         self._owner: str = owner
         self._dims: tuple[tuple[str, ...], ...] = _resolve_dims(dims, self._dims_cache)
         self._ndim: int = len(self._dims)
@@ -383,11 +384,11 @@ class TDimArrayVariable(BaseProjVariable):
 
     @property
     def name(self) -> str:
-        return self._ng[0]
+        return self._nt[0]
 
     @property
-    def group(self) -> str:
-        return self._ng[1]
+    def tag(self) -> str:
+        return self._nt[1]
 
     @property
     def owner(self) -> str:
@@ -429,31 +430,31 @@ class TDimArrayVariable(BaseProjVariable):
 
 
 @overload
-def make_variable(name: str, /, *, owner: str, group: str) -> ScalarVariable: ...
+def make_variable(name: str, /, *, owner: str, tag: str) -> ScalarVariable: ...
 
 @overload
-def make_variable(name: str, /, *, owner: str, group: str, dims: list | tuple) -> ConstantArrayVariable: ...
+def make_variable(name: str, /, *, owner: str, tag: str, dims: list | tuple) -> ConstantArrayVariable: ...
 
 @overload
-def make_variable(name: str, /, *, owner: str, group: str, max_t: int) -> TDimVariable: ...
+def make_variable(name: str, /, *, owner: str, tag: str, max_t: int) -> TDimVariable: ...
 
 @overload
-def make_variable(name: str, /, *, owner: str, group: str, max_t: int, dims: list | tuple) -> TDimArrayVariable: ...
+def make_variable(name: str, /, *, owner: str, tag: str, max_t: int, dims: list | tuple) -> TDimArrayVariable: ...
 
 @overload
-def make_variable(name: str, /, *, owner: str, group: str, max_t: int | None = None, dims: list | tuple | None = None,
+def make_variable(name: str, /, *, owner: str, tag: str, max_t: int | None = None, dims: list | tuple | None = None,
                   ) -> ScalarVariable | ConstantArrayVariable | TDimVariable | TDimArrayVariable: ...
 
-def make_variable(name: str, /, *, owner: str, group: str, max_t: int | None = None, dims: list | tuple | None = None,
+def make_variable(name: str, /, *, owner: str, tag: str, max_t: int | None = None, dims: list | tuple | None = None,
                   ) -> ScalarVariable | ConstantArrayVariable | TDimVariable | TDimArrayVariable:
     if max_t is None and dims is None:
-        return ScalarVariable(name, owner=owner, group=group)
+        return ScalarVariable(name, owner=owner, tag=tag)
     if max_t is None and dims is not None:
-        return ConstantArrayVariable(name, owner=owner, group=group, dims=dims)
+        return ConstantArrayVariable(name, owner=owner, tag=tag, dims=dims)
     if max_t is not None and dims is None:
-        return TDimVariable(name, owner=owner, group=group, max_t=max_t)
+        return TDimVariable(name, owner=owner, tag=tag, max_t=max_t)
     if max_t is not None and dims is not None:
-        return TDimArrayVariable(name, owner=owner, group=group, max_t=max_t, dims=dims)
+        return TDimArrayVariable(name, owner=owner, tag=tag, max_t=max_t, dims=dims)
     raise ValueError("Should never reach here.")
 
 
@@ -479,44 +480,23 @@ class ProjVariableManager:
         if ref not in self._proj_variables:
             self._proj_variables.append(ref)
 
-    def __rmatmul__(self, other: BaseProjVariable) -> BaseProjVariable:
-        self.attach_proj_variable(other)
-        return other
-
     def clear_dead(self) -> None:
         self._proj_variables[:] = [ref for ref in self._proj_variables if ref() is not None]
 
-    def filter(self, rule: dict[str, dict] | None = None) -> list[BaseProjVariable]:
+    def filter(self, tags: dict[str, list[str]] | None = None) -> list[BaseProjVariable]:
         alive = (v for ref in self._proj_variables if (v := ref()) is not None)
-        if rule is None:
+        if tags is None:
             return list(alive)
-        return [v for v in alive if self._is_kept(v, rule)]
-
-    @classmethod
-    def _is_kept(cls, v: BaseProjVariable, rule: dict[str, dict]) -> bool:
-        group: dict[str, str | list] | None = rule.get(v.group, None)
-        if group is None:
-            return False
-
-        include = group.get("include", None)
-        if include is not None:
-            if isinstance(include, str):
-                return (include.lower() == "__all__") or (v.name == include)
-            elif isinstance(include, list):
-                return v.name in include
-            else:
-                raise TypeError(f"Invalid type of 'include': {type(include)}, expected ('str', 'list[str]').")
-
-        exclude = group.get("exclude", None)
-        if exclude is not None:
-            if isinstance(exclude, list):
-                return v.name not in exclude
-            elif isinstance(exclude, str):
-                return v.name != exclude
-            else:
-                raise TypeError(f"Invalid type of 'exclude': {type(exclude)}, expected ('str', 'list[str]').")
-
-        return True  # if neither 'include' nor 'exclude' provided, all variables in the group are included
+        if "include" in tags:
+            if "exclude" in tags:
+                warnings.warn("Both 'include' and 'exclude' tags were provided, only 'include' will be used.")
+            include = tags["include"]
+            return [v for v in alive if v.tag in include]
+        if "exclude" in tags:
+            exclude = tags["exclude"]
+            return [v for v in alive if v.tag not in exclude]
+        warnings.warn(f"Neither 'include' nor 'exclude' tag was provided: {tags}, all variables will be included.")
+        return list(alive)
 
     @classmethod
     def iter_label_result(cls, v: BaseProjVariable, *, dim_joiner: str = ":", dim_bracket: tuple[str, str] = ("[", "]")

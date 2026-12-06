@@ -100,9 +100,9 @@ def _count_lines(path: Path) -> int:
 def _pin_cols_for(path: Path) -> list[str]:
     name = path.name.lower()
     if name.endswith(".proj.csv"):
-        return ["group", "owner", "variable"]
+        return ["owner", "variable", "tag"]
     if name.endswith(".stoch.csv"):
-        return ["simulation", "group", "owner", "variable"]
+        return ["simulation", "owner", "variable", "tag"]
     return []
 
 

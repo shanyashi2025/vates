@@ -46,7 +46,7 @@ class ExternalLiability(BaseLiability):
         self._cash_flow: float = 0.0
         self._hooks: dict[_HookPoint, Callable[..., None]] = {}
 
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=liability_id, group='liability')
+        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=liability_id, tag='liability')
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
         self.tdv_output_attrs: dict[str, TDimVariable] = {name: create_tdv(name) for name in output_attrs}
 

@@ -25,7 +25,7 @@ def _stoch_proj(model: ProjModelEngine):
     mirroring the `em11_monte_carlo` example.
     """
     if model.time == 0:
-        model.balance = TDimVariable("balance", owner="owner", group="group", max_t=model.MAX_T) @ model
+        model.balance = TDimVariable("balance", owner="owner", tag="tag", max_t=model.MAX_T) @ model
     model.balance[model.time] = float(model.time)  # deterministic per sim
 
 
@@ -145,7 +145,7 @@ class TestEndToEndRun:
         inputs = tmp_path / "inputs"
         inputs.mkdir(exist_ok=True)
         (inputs / "__stoch_variables__.json").write_text(
-            json.dumps({"group": {"include": "__ALL__"}}), encoding="utf-8"
+            json.dumps({"exclude": []}), encoding="utf-8"
         )
         setting = {}
         if statistic is not None:
@@ -180,7 +180,7 @@ class TestEndToEndRun:
         results = tmp_path / "results"
         assert (results / "stoch.stoch.stat.csv").is_file()
         stat = pd.read_csv(results / "stoch.stoch.stat.csv")
-        assert {"group", "owner", "variable"}.issubset(stat.columns)
+        assert {"owner", "variable", "tag"}.issubset(stat.columns)
         assert any("mean" in col or "std" in col for col in stat.columns)
 
     def test_no_stat_file_without_setting(self, tmp_path):
