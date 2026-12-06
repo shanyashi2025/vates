@@ -29,8 +29,8 @@ from vates.alm.liabs import (
 )
 # funds
 from vates.alm.funds import (
-    FundAccount,
-    AssetRebalancer,
+    FundConstituents,
+    rebalance_assets,
 )
 
 __all__ = [
@@ -56,6 +56,6 @@ __all__ = [
     'BaseLiability',
     'ExternalLiability',
     # funds
-    'FundAccount',
-    'AssetRebalancer',
+    'FundConstituents',
+    'rebalance_assets',
 ]

@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import Literal, overload
 
 
-class ObjList[T](list[T]):
+class ObjectList[T](list[T]):
     """A subclass of list, implement convenience methods for sum attr.
     """
 

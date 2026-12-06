@@ -1,8 +1,8 @@
-from vates.alm.funds.fund_account import FundAccount
-from vates.alm.funds.asset_rebalancer import AssetRebalancer
+from vates.alm.funds.fund_constituents import FundConstituents
+from vates.alm.funds.asset_rebalancing import rebalance_assets
 
 
 __all__ = [
-    'FundAccount',
-    'AssetRebalancer',
+    'FundConstituents',
+    'rebalance_assets',
 ]

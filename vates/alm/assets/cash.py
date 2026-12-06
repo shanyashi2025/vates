@@ -91,7 +91,7 @@ class Cash(BaseAsset):
         self.tdv_market_value_bd[t] = self._nominal
         self.tdv_cash_flow[t] = self._cash_flow
 
-    def _adjust_nominal(self, amount: float) -> None:
+    def adjust_nominal(self, amount: float) -> None:
         """
         Adjust the nominal of the cash asset.
 
@@ -113,7 +113,7 @@ class Cash(BaseAsset):
         Args:
             proportion (float): Proportion to buy.
         """
-        self._adjust_nominal(self._nominal * proportion)
+        self.adjust_nominal(self._nominal * proportion)
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
     def sell_proportion(self, proportion: float) -> None:
@@ -123,7 +123,7 @@ class Cash(BaseAsset):
         Args:
             proportion (float): Proportion to sell.
         """
-        self._adjust_nominal(self._nominal * -proportion)
+        self.adjust_nominal(self._nominal * -proportion)
 
     def buy_profile(self, *args, **kwargs):
         """
@@ -167,11 +167,3 @@ class Cash(BaseAsset):
     def retrieve_cash_flow(self, t: int) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
-
-    def __iadd__(self, amount: float):
-        self._adjust_nominal(amount)
-        return self
-
-    def __isub__(self, amount: float):
-        self._adjust_nominal(-amount)
-        return self

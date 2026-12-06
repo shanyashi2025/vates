@@ -267,7 +267,7 @@ There are building blocks for model developments:
 
 - assets: `Cash`, `Equity`, `Bond`, `EquityOption`
 - econs: `EquityIndex`, `YieldCurve`, `Spread`, `DefaultRisk`
-- funds: `FundAccount`
+- funds: `FundConstituents`
 - liabs: `ExternalLiability`
 
 

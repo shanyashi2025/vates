@@ -64,14 +64,14 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
                 fund.rebalance(profile_assets_df_dict=assets_df_dict, econ_master=econ_master, asset_mix_df=asset_mix_df)
                 if not fund.is_shareholder_fund:
                     fund.transfer_out_unallocated_cash(to_fund=fund_master.sh_fund)
-                fund.account.record_unallocated_cash("eop")
+                fund.record_unallocated_cash("eop")
 
         # --- output aging assets ---
         if aging_assets_output_config_df is not None and (
                 p.year * 100 + p.month) in aging_assets_output_config_df.index:
             all_assets = []
             for fund in fund_master.funds:
-                all_assets.extend(fund.account.assets)
+                all_assets.extend(fund.constituents.assets)
             output_aging_assets(
                 assets=all_assets,
                 config_df=aging_assets_output_config_df,

@@ -21,7 +21,7 @@ class IFRSClassification(Enum):
     FVOCI = "FVOCI"
     AC = "AC"
 
-class IFRSReportItem(NamedTuple):
+class IFRSMetric(NamedTuple):
     IFRS_BS: str
     IFRS_PL: str
 
@@ -31,7 +31,7 @@ class LocalClassification(Enum):
     FVOCI = "FVOCI"
     AC = "AC"
 
-class LocalReportItem(NamedTuple):
+class LocalMetric(NamedTuple):
     LOCAL_BS: str
     LOCAL_PL: str
 
@@ -41,68 +41,68 @@ class StatClassification(Enum):
     FVOCI = "FVOCI"
     AC = "AC"
 
-class StatReportItem(NamedTuple):
+class StatMetric(NamedTuple):
     BSV: str
     FAV: str
 
-class AssetReportItems:
+class AssetMetricMapping:
 
-    _ifrs_report_mapping: dict[tuple, IFRSReportItem] = {
-        ('cash', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
-        ('equity', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
-        ('equity', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="historical_cost"),
-        ('bond', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
-        ('bond', IFRSClassification.FVOCI): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="amortized_cost"),
-        ('bond', IFRSClassification.AC): IFRSReportItem(IFRS_BS="amortized_cost", IFRS_PL="amortized_cost"),
-        ('equity_option', IFRSClassification.FVTPL): IFRSReportItem(IFRS_BS="market_value", IFRS_PL="market_value"),
+    _ifrs_report_mapping: dict[tuple, IFRSMetric] = {
+        ('cash', IFRSClassification.FVTPL): IFRSMetric(IFRS_BS="market_value", IFRS_PL="market_value"),
+        ('equity', IFRSClassification.FVTPL): IFRSMetric(IFRS_BS="market_value", IFRS_PL="market_value"),
+        ('equity', IFRSClassification.FVOCI): IFRSMetric(IFRS_BS="market_value", IFRS_PL="historical_cost"),
+        ('bond', IFRSClassification.FVTPL): IFRSMetric(IFRS_BS="market_value", IFRS_PL="market_value"),
+        ('bond', IFRSClassification.FVOCI): IFRSMetric(IFRS_BS="market_value", IFRS_PL="amortized_cost"),
+        ('bond', IFRSClassification.AC): IFRSMetric(IFRS_BS="amortized_cost", IFRS_PL="amortized_cost"),
+        ('equity_option', IFRSClassification.FVTPL): IFRSMetric(IFRS_BS="market_value", IFRS_PL="market_value"),
     }
 
-    _local_report_mapping: dict[tuple, LocalReportItem] = {
-        ('cash', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
-        ('equity', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
-        ('equity', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="historical_cost"),
-        ('bond', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
-        ('bond', LocalClassification.FVOCI): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="amortized_cost"),
-        ('bond', LocalClassification.AC): LocalReportItem(LOCAL_BS="amortized_cost", LOCAL_PL="amortized_cost"),
-        ('equity_option', LocalClassification.FVTPL): LocalReportItem(LOCAL_BS="market_value", LOCAL_PL="market_value"),
+    _local_report_mapping: dict[tuple, LocalMetric] = {
+        ('cash', LocalClassification.FVTPL): LocalMetric(LOCAL_BS="market_value", LOCAL_PL="market_value"),
+        ('equity', LocalClassification.FVTPL): LocalMetric(LOCAL_BS="market_value", LOCAL_PL="market_value"),
+        ('equity', LocalClassification.FVOCI): LocalMetric(LOCAL_BS="market_value", LOCAL_PL="historical_cost"),
+        ('bond', LocalClassification.FVTPL): LocalMetric(LOCAL_BS="market_value", LOCAL_PL="market_value"),
+        ('bond', LocalClassification.FVOCI): LocalMetric(LOCAL_BS="market_value", LOCAL_PL="amortized_cost"),
+        ('bond', LocalClassification.AC): LocalMetric(LOCAL_BS="amortized_cost", LOCAL_PL="amortized_cost"),
+        ('equity_option', LocalClassification.FVTPL): LocalMetric(LOCAL_BS="market_value", LOCAL_PL="market_value"),
     }
 
-    _stat_report_mapping: dict[tuple, StatReportItem] = {
-        ('cash', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
-        ('equity', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
-        ('equity', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="historical_cost"),
-        ('bond', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
-        ('bond', StatClassification.FVOCI): StatReportItem(BSV="market_value", FAV="amortized_cost"),
-        ('bond', StatClassification.AC): StatReportItem(BSV="amortized_cost", FAV="amortized_cost"),
-        ('equity_option', StatClassification.FVTPL): StatReportItem(BSV="market_value", FAV="market_value"),
+    _stat_report_mapping: dict[tuple, StatMetric] = {
+        ('cash', StatClassification.FVTPL): StatMetric(BSV="market_value", FAV="market_value"),
+        ('equity', StatClassification.FVTPL): StatMetric(BSV="market_value", FAV="market_value"),
+        ('equity', StatClassification.FVOCI): StatMetric(BSV="market_value", FAV="historical_cost"),
+        ('bond', StatClassification.FVTPL): StatMetric(BSV="market_value", FAV="market_value"),
+        ('bond', StatClassification.FVOCI): StatMetric(BSV="market_value", FAV="amortized_cost"),
+        ('bond', StatClassification.AC): StatMetric(BSV="amortized_cost", FAV="amortized_cost"),
+        ('equity_option', StatClassification.FVTPL): StatMetric(BSV="market_value", FAV="market_value"),
     }
 
-    _unique_report_items: dict[tuple, dict[str, str]] = {}
+    _identities: dict[tuple, dict[str, str]] = {}
 
     @classmethod
-    def to_dict(cls, asset_cls: str, ifrs_classification: str, local_classification: str,
+    def to_dict(cls, asset_class: str, ifrs_classification: str, local_classification: str,
                 stat_classification: str) -> dict[str, str]:
-        key = (asset_cls, ifrs_classification, local_classification, stat_classification)
-        if key in cls._unique_report_items:
-            return cls._unique_report_items[key]
+        key = (asset_class, ifrs_classification, local_classification, stat_classification)
+        if key in cls._identities:
+            return cls._identities[key]
 
         _ifrs_classification = IFRSClassification[ifrs_classification.upper()]
         _local_classification = LocalClassification[local_classification.upper()]
         _stat_classification = StatClassification[stat_classification.upper()]
 
-        _ifrs_rep_item = cls._ifrs_report_mapping[(asset_cls, _ifrs_classification)]
-        _local_rep_item = cls._local_report_mapping[(asset_cls, _local_classification)]
-        _stat_rep_item = cls._stat_report_mapping[(asset_cls, _stat_classification)]
+        _ifrs_rep_item = cls._ifrs_report_mapping[(asset_class, _ifrs_classification)]
+        _local_rep_item = cls._local_report_mapping[(asset_class, _local_classification)]
+        _stat_rep_item = cls._stat_report_mapping[(asset_class, _stat_classification)]
 
-        report_items: dict[str, str] = {
+        mapping: dict[str, str] = {
             "MV": "market_value",
             **_ifrs_rep_item._asdict(),
             **_local_rep_item._asdict(),
             **_stat_rep_item._asdict(),
         }
 
-        cls._unique_report_items[key] = report_items
-        return report_items
+        cls._identities[key] = mapping
+        return mapping
 
 
 class AssetMaster:
@@ -242,12 +242,10 @@ class AssetMaster:
                 model_engine=model_engine,
                 currency=econ_master.get_currency(rec.currency_id),
                 category=ASSET_CATEGORY_MAPPING["cash"],
-                attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="cash",
-                    ifrs_classification=rec.ifrs_classification,
-                    local_classification=rec.local_classification,
-                    stat_classification=rec.stat_classification,
-                ),
+                attr_aliases=AssetMetricMapping.to_dict(asset_class="cash",
+                                                        ifrs_classification=rec.ifrs_classification,
+                                                        local_classification=rec.local_classification,
+                                                        stat_classification=rec.stat_classification),
                 **rec.to_dict(),
             )
             # append to list
@@ -321,12 +319,10 @@ class AssetMaster:
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
                 default_risk=econ_master.get_default_risk(rec.default_risk_id),
                 category=ASSET_CATEGORY_MAPPING["bond"],
-                attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="bond",
-                    ifrs_classification=rec.ifrs_classification,
-                    local_classification=rec.local_classification,
-                    stat_classification=rec.stat_classification,
-                ),
+                attr_aliases=AssetMetricMapping.to_dict(asset_class="bond",
+                                                        ifrs_classification=rec.ifrs_classification,
+                                                        local_classification=rec.local_classification,
+                                                        stat_classification=rec.stat_classification),
                 **kwargs,
             )
             # append to list
@@ -415,12 +411,10 @@ class AssetMaster:
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
                 default_risk=econ_master.get_default_risk(rec.default_risk_id),
                 category=ASSET_CATEGORY_MAPPING["bond"],
-                attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="bond",
-                    ifrs_classification=rec.ifrs_classification,
-                    local_classification=rec.local_classification,
-                    stat_classification=rec.stat_classification,
-                ),
+                attr_aliases=AssetMetricMapping.to_dict(asset_class="bond",
+                                                        ifrs_classification=rec.ifrs_classification,
+                                                        local_classification=rec.local_classification,
+                                                        stat_classification=rec.stat_classification),
                 **kwargs,
             )
             # append to list
@@ -470,12 +464,10 @@ class AssetMaster:
                 currency=econ_master.get_currency(rec.currency_id),
                 equity_index=econ_master.get_equity_index(rec.equity_index_id),
                 category=ASSET_CATEGORY_MAPPING["equity"],
-                attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="equity",
-                    ifrs_classification=rec.ifrs_classification,
-                    local_classification=rec.local_classification,
-                    stat_classification=rec.stat_classification,
-                ),
+                attr_aliases=AssetMetricMapping.to_dict(asset_class="equity",
+                                                        ifrs_classification=rec.ifrs_classification,
+                                                        local_classification=rec.local_classification,
+                                                        stat_classification=rec.stat_classification),
                 **rec.to_dict(),
             )
             # append to list
@@ -526,12 +518,10 @@ class AssetMaster:
                 currency=econ_master.get_currency(rec.currency_id),
                 equity_index=econ_master.get_equity_index(rec.equity_index_id),
                 category=ASSET_CATEGORY_MAPPING["equity"],
-                attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="equity",
-                    ifrs_classification=rec.ifrs_classification,
-                    local_classification=rec.local_classification,
-                    stat_classification=rec.stat_classification,
-                ),
+                attr_aliases=AssetMetricMapping.to_dict(asset_class="equity",
+                                                        ifrs_classification=rec.ifrs_classification,
+                                                        local_classification=rec.local_classification,
+                                                        stat_classification=rec.stat_classification),
                 **rec.to_dict(),
             )
             # append to list
@@ -581,12 +571,10 @@ class AssetMaster:
                 model_engine=model_engine,
                 build_pipeline=build_pipeline,
                 asset_id=asset_id,
-                attr_aliases=AssetReportItems.to_dict(
-                    asset_cls="equity_option",
-                    ifrs_classification=ifrs_classification,
-                    local_classification=local_classification,
-                    stat_classification=stat_classification,
-                ),
+                attr_aliases=AssetMetricMapping.to_dict(asset_class="equity_option",
+                                                        ifrs_classification=ifrs_classification,
+                                                        local_classification=local_classification,
+                                                        stat_classification=stat_classification),
                 currency=econ_master.get_currency(row["currency_id"]),
                 call_put=row["call_put"],
                 exercise_date=pd.Period(row["exercise_date"], freq='M'),
