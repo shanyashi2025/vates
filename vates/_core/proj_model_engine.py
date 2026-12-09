@@ -272,23 +272,23 @@ class ProjModelEngine:
         """Write the stochastic result."""
         if not self._run_config.is_write_stoch_result:
             return
-        output_config = self.load_json('__stoch_variables__.json', default=None)
-        if output_config is None:
+        config = self.load_json('__stoch_variables__.json', default=None)
+        if config is None:
             return
-        variables = self._proj_variable_mgr.filter(output_config)
+        variables = self._proj_variable_mgr.filter(config)
         if not variables:
             return  # empty list
         variables.sort(key=lambda x: (x.tag, x.owner, x.name))
 
+        n_month = config.get('number_of_months', 0)
+        n_year = config.get('number_of_years', 0)
         periods = pd.period_range(start=self.START_DATE, end=self.END_DATE, freq='M')
-        n_mon = output_config.get('number_of_monthly_results', 0)
-        periods_m = pd.period_range(start=self.START_DATE, end=min(self.START_DATE + n_mon, self.END_DATE), freq="M")
-        periods_y = pd.period_range(start=pd.Period(str(self.START_YEAR), freq='Y'),
-                                    end=pd.Period(str(self.END_YEAR), freq='Y'), freq='Y')
-        dates = list(map(lambda p: p.year * 100 + p.month, periods))
-        dates_m = list(map(lambda p: p.year * 100 + p.month, periods_m))
-        dates_y = list(map(lambda p: p.year, periods_y))
-        indices = [dates.index(x) for x in dates_m] + [dates.index(x * 100 + 12) for x in dates_y]
+        dates = [p.year * 100 + p.month for p in periods]
+        periods_m = pd.period_range(start=self.START_DATE, end=min(self.START_DATE + n_month, self.END_DATE), freq="M")
+        month_cols = [p.year * 100 + p.month for p in periods_m]
+        max_year = min(self.START_YEAR + n_year, self.END_YEAR if self.END_MONTH == 12 else self.END_YEAR - 1)
+        year_cols = list(range(self.START_YEAR, max_year + 1))
+        indices = [dates.index(x) for x in month_cols] + [dates.index(x * 100 + 12) for x in year_cols]
 
         file_id = self._run_config.stoch_result_file_id
         file_id += '.' if file_id else ''
@@ -299,7 +299,7 @@ class ProjModelEngine:
             writer = csv.writer(csvfile)
             sim = self._run_config.simulation
             if is_write_header:
-                writer.writerow(['simulation', 'owner', 'variable', 'tag', 'constant'] + dates_m + dates_y)
+                writer.writerow(['simulation', 'owner', 'variable', 'tag', 'constant'] + month_cols + year_cols)
             for v in variables:
                 for label, result in self._proj_variable_mgr.iter_label_result(v):
                     result_ls = ([''] + result[indices].tolist()) if v.is_tdim else [result]

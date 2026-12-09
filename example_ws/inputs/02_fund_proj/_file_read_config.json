@@ -1,11 +1,11 @@
 {
     "funds": {"index_col": "fund_id"},
     "assets_cash": {"index_col": "asset_id"},
-    "assets_equity": {"optional": true, "index_col": "asset_id", "keep_default_na": false},
-    "assets_bond": {"optional": true, "index_col": "asset_id", "keep_default_na": false},
-    "profile_equity": {"optional": true, "index_col": "_asset_id", "keep_default_na": false},
-    "profile_bond": {"optional": true, "index_col": "_asset_id", "keep_default_na": false},
-    "econ_asm": {"optional": true, "index_col": "item"},
-    "bond_cash_flow": {"optional": true, "keep_default_na": false},
+    "assets_equity": {"missing_ok": true, "index_col": "asset_id", "keep_default_na": false},
+    "assets_bond": {"missing_ok": true, "index_col": "asset_id", "keep_default_na": false},
+    "profile_equity": {"missing_ok": true, "index_col": "_asset_id", "keep_default_na": false},
+    "profile_bond": {"missing_ok": true, "index_col": "_asset_id", "keep_default_na": false},
+    "econ_asm": {"missing_ok": true, "index_col": "item"},
+    "bond_cash_flow": {"missing_ok": true, "keep_default_na": false},
     "aging_assets_output_config": {"index_col": "date"}
 }

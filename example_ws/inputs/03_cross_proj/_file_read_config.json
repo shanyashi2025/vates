@@ -1,7 +1,7 @@
 {
     "funds": {"index_col": "fund_id"},
-    "bond_cash_flow": {"optional": true, "keep_default_na": false},
-    "aging_assets_input_filelist": {"optional": true, "index_col": "date"},
+    "bond_cash_flow": {"missing_ok": true, "keep_default_na": false},
+    "aging_assets_input_filelist": {"missing_ok": true, "index_col": "date"},
     "epl": {"index_col": ["liab_id", "var_name"]},
     "cross_mc_factor": {"index_col": "date"}
 }

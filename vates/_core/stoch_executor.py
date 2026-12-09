@@ -316,8 +316,8 @@ class StochExecutor:
         return exec_success
 
     def _write_stochastic_statistic(self):
-        stoch_setting = self.load_json('__stoch_setting__.json', default=None)
-        if stoch_setting is None or stoch_setting.get('statistic', None) is None:
+        config = self.load_json('__stoch_variables__.json', default=None)
+        if config is None or config.get('statistic', None) is None:
             return
 
         stoch_file_paths = sorted([f for f in self._result_files if f and str(f).endswith('.stoch.csv')])
@@ -327,7 +327,7 @@ class StochExecutor:
         meta_cols = ['owner', 'variable', 'tag']
         time_cols = [col for col in df.columns if col not in meta_cols + ['simulation']]
 
-        stat_dict = stoch_setting['statistic']
+        stat_dict = config['statistic']
         stat_funcs: dict[str, Any] = {stat: stat for stat in ['mean', 'std', 'median', 'max', 'min'] if stat in stat_dict}
         if 'percentile' in stat_dict:
             for q in stat_dict['percentile']:

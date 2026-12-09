@@ -1,4 +1,13 @@
 {
-  "number_of_monthly_results": 12,
-  "include": ["EC"]
+    "include": ["EC"],
+    "number_of_months": 12,
+    "number_of_years": 100,
+    "statistic": {
+        "mean": "mean",
+        "std": "std",
+        "median": "median",
+        "max": "max",
+        "min": "min",
+        "percentile": [5, 10, 25, 50, 75, 90, 95]
+    }
 }

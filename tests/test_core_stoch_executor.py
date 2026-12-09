@@ -144,14 +144,11 @@ class TestEndToEndRun:
     def _write_stoch_input(self, tmp_path, *, statistic=None):
         inputs = tmp_path / "inputs"
         inputs.mkdir(exist_ok=True)
-        (inputs / "__stoch_variables__.json").write_text(
-            json.dumps({"exclude": []}), encoding="utf-8"
-        )
-        setting = {}
+        config = {"exclude": []}
         if statistic is not None:
-            setting["statistic"] = statistic
-        (inputs / "__stoch_setting__.json").write_text(
-            json.dumps(setting), encoding="utf-8"
+            config["statistic"] = statistic
+        (inputs / "__stoch_variables__.json").write_text(
+            json.dumps(config), encoding="utf-8"
         )
         return inputs
 
@@ -210,9 +207,9 @@ class TestEndToEndRun:
         assert not [warning for warning in caught if issubclass(warning.category, pd.errors.PerformanceWarning)]
 
     def test_no_stat_file_without_setting(self, tmp_path):
-        # No `__stoch_setting__.json` at all -> statistic is None -> no stat file.
+        # No `__stoch_variables__.json` at all -> statistic is None -> no stat file.
         self._write_stoch_input(tmp_path, statistic=None)
-        (tmp_path / "inputs" / "__stoch_setting__.json").unlink()
+        (tmp_path / "inputs" / "__stoch_variables__.json").unlink()
         se = _make_executor(tmp_path=tmp_path, input_directories=["inputs"])
         se.bind_projection(_stoch_proj)
         se.run()
