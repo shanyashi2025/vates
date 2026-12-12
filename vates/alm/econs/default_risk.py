@@ -1,8 +1,11 @@
 import pandas as pd
 from dataclasses import dataclass
+from typing import Literal
 
 from vates._core import ProjModelEngine, time_synchronized, make_proj_variable
 from vates.utils import maybe_raise_on_compare
+
+type EADKind = Literal["amortized_cost", "cash_flow"]
 
 
 @dataclass(slots=True)
@@ -13,13 +16,15 @@ class DefaultRiskParams:
     Attributes:
         default_risk_id (str): default risk identifier.
         marginal_prob_of_default (float): Marginal Probability of Default (MPD).
-        pd_affects_decrement (bool): True if PD affects decrement.
         loss_given_default (float): Loss Given Default (LGD).
+        exposure_kind (EADKind): Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow".
+        is_affect_decrement (bool): True if default affects decrement.
     """
 
     marginal_prob_of_default: float
     loss_given_default: float
-    pd_affects_decrement: bool
+    exposure_kind: EADKind
+    is_affect_decrement: bool
     default_risk_id: str = ""
 
 
@@ -44,17 +49,21 @@ class DefaultRisk:
         default_risk_id: str,
         *,
         model_engine: ProjModelEngine | None = None,
-        pd_affects_decrement: bool = True
+        exposure_kind: EADKind,
+        is_affect_decrement: bool,
     ) -> None:
         """
         Initialize a DefaultRisk object.
 
         Args:
             default_risk_id (str): default risk identifier.
+            is_affect_decrement (bool): True if default affects decrement.
+            exposure_kind (EADKind): Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow".
         """
         self.default_risk_id: str = default_risk_id
         self._params: DefaultRiskParams = DefaultRiskParams(marginal_prob_of_default=0.0, loss_given_default=1.0,
-                                                            pd_affects_decrement=pd_affects_decrement)
+                                                            exposure_kind=exposure_kind,
+                                                            is_affect_decrement=is_affect_decrement)
         tdv_kwargs = {"model_engine": model_engine, "owner": default_risk_id, "tag": 'default_risk'}
         self.tdv_mpd = make_proj_variable("MPD", **tdv_kwargs)
         self.tdv_lgd = make_proj_variable("LGD", **tdv_kwargs)
@@ -67,9 +76,14 @@ class DefaultRisk:
         return self._params.marginal_prob_of_default
 
     @property
-    def pd_affects_decrement(self) -> bool:
-        """bool: True if PD affects decrement."""
-        return self._params.pd_affects_decrement
+    def exposure_kind(self) -> EADKind:
+        """bool: Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow"."""
+        return self._params.exposure_kind
+
+    @property
+    def is_affect_decrement(self) -> bool:
+        """bool: True if default affects decrement."""
+        return self._params.is_affect_decrement
 
     @property
     def loss_given_default(self) -> float:
@@ -78,25 +92,18 @@ class DefaultRisk:
         return self._params.loss_given_default
 
     def update(self, *, marginal_prob_of_default: float | None = None, loss_given_default: float | None = None,
-               pd_affects_decrement: bool | None = None,) -> None:
+               ) -> None:
         """
         Update the default risk parameters for the current time step.
 
         Args:
             marginal_prob_of_default (float): Marginal Probability of Default (MPD).
-            pd_affects_decrement (bool): True if PD affects decrement.
             loss_given_default (float): Loss Given Default (LGD).
         """
-        if all(x is None for x in (marginal_prob_of_default, loss_given_default, pd_affects_decrement)):
-            pass
-        elif marginal_prob_of_default is None or loss_given_default is None:
-            raise ValueError(f"One or more parameters are None.")
-        else:
+        if marginal_prob_of_default is not None:
             self._params.marginal_prob_of_default = marginal_prob_of_default
+        if loss_given_default is not None:
             self._params.loss_given_default = loss_given_default
-            if pd_affects_decrement is not None:
-                self._params.pd_affects_decrement = pd_affects_decrement
-
         t = self.time
         self.tdv_mpd[t] = self._params.marginal_prob_of_default
         self.tdv_lgd[t] = self._params.loss_given_default

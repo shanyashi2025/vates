@@ -117,7 +117,7 @@ class BondRecord:
     coupon_frequency: int
     face_value: float
     market_price_dirty: float
-    amortized_cost_price_dirty: float
+    amortized_price_dirty: float
     base_yield_curve_id: str
     spread_id: str
     default_risk_id: str
@@ -125,9 +125,9 @@ class BondRecord:
     build_pipeline: str = ""
     bond_cash_flow_id: str = "none"
     coupon_rate: float = float("nan")
-    amortization_rate: float = float("nan")
-    extra_spread: float = float("nan")
+    extra_spread: float | None = None
     credit_spread: float = float("nan")
+    issue_price: float = float("nan")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -160,11 +160,11 @@ class BondRecord:
                 maturity_date=params.maturity_date,
                 coupon_frequency=params.coupon_frequency,
                 face_value=params.face_value,
+                issue_price=params.issue_price,
                 bond_cash_flow_id=getattr(obj, 'bond_cash_flow_id', 'none'),
                 market_price_dirty=obj.market_price,
                 extra_spread=obj.extra_spread,
-                amortized_cost_price_dirty=obj.amortized_cost_price,
-                amortization_rate=obj.amortization_rate,
+                amortized_price_dirty=obj.amortized_price,
                 default_risk_id=getattr(obj, 'default_risk_id'),
                 entry_date=obj.entry_date,
                 coupon_rate=params.coupon_rate,

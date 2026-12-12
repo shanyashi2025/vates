@@ -7,7 +7,7 @@ from typing import Literal, Self
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import transition, maybe_raise_on_compare
-from vates.finmath import CallPut, BlackScholesCalculator
+from vates.finmath import BlackScholesCalculator, Greeks
 from vates.alm.econs import Currency, EquityIndex, YieldCurve
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
 
@@ -17,7 +17,7 @@ class EquityOption(BaseAsset):
     Represents an equity option asset.
 
     Attributes:
-        _call_put (CallPut): Call or put option.
+        _call_put (Literal["call", "put"]): Call or put option.
         _exercise_date (pd.Period): Option exercise date.
         _price (float): Option price (market value).
         _stock_price (float): Underlying stock price.
@@ -25,19 +25,19 @@ class EquityOption(BaseAsset):
         _equity_index (EquityIndex): Associated equity index.
         _index_return_kind (Literal["total", "price"]): Return series used to update the underlying stock price.
         _rf_curve (YieldCurve): Risk-free curve.
-        _volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
-        _q (float): Dividend yield assumption (continuously compounded).
+        volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
+        q (float): Dividend yield assumption (continuously compounded).
     """
     __slots__ = ('_qty', '_call_put', '_exercise_date', '_price', '_stock_price', '_strike_price', '_equity_index', '_n_clone',
                  '_index_return_kind', '_rf_curve', '_volatility', '_cash_flow', '_payoff', '_purchase_amount', '_sale_proceeds',
                  'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_payoff', 'tdv_stock_price', 'tdv_price',
-                 'tdv_volatility', 'tdv_q',
+                 'tdv_volatility', 'tdv_q', 'q',
                  'tdv_market_value_bd', 'tdv_market_value_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     def __init__(
         self,
         *,
-        call_put: CallPut | str,
+        call_put: Literal["call", "put"],
         exercise_date: pd.Period,
         price: float,
         stock_price: float,
@@ -45,7 +45,7 @@ class EquityOption(BaseAsset):
         equity_index: EquityIndex,
         index_return_kind: Literal["total", "price"],
         risk_free_yield_curve: YieldCurve,
-        volatility: float = float("nan"),
+        volatility: float | None = None,
         q: float = 0.0,
         model_engine: ProjModelEngine | None = None,
         asset_id: str = "",
@@ -54,7 +54,6 @@ class EquityOption(BaseAsset):
         currency: Currency | None = None,
         attr_aliases: Mapping[str, str] | None = None,
         entry_date: pd.Period | None = None,
-        require_validation: bool = GLOBAL_CHECK_MODE != CheckMode.BYPASS,
         **kwargs
     ):
         """
@@ -65,7 +64,7 @@ class EquityOption(BaseAsset):
             is_profile (bool): Ture if profile asset, False if existing asset.
             qty (float): Number of units, +ve/-ve represents long/short position.
             currency (Currency): Asset currency.
-            call_put (CallPut): Call or put option.
+            call_put (Literal["call", "put"]): Call or put option.
             exercise_date (pd.Period): Option exercise date.
             price (float): Option price (market value).
             stock_price (float): Underlying stock price.
@@ -83,7 +82,7 @@ class EquityOption(BaseAsset):
         super().__init__(model_engine=model_engine, asset_id=asset_id, is_profile=is_profile,
                          entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
         self._qty: float = qty
-        self._call_put: CallPut = CallPut[call_put.upper()] if isinstance(call_put, str) else call_put
+        self._call_put: Literal["call", "put"] = call_put.lower()
         self._exercise_date: pd.Period = exercise_date
         self._price: float = price
         self._stock_price: float = stock_price
@@ -91,21 +90,25 @@ class EquityOption(BaseAsset):
         self._equity_index: EquityIndex = equity_index
         self._index_return_kind: Literal["total", "price"] = index_return_kind
         self._rf_curve: YieldCurve = risk_free_yield_curve
-        self._volatility: float = volatility
-        self._q: float = q
         self._cash_flow: float = 0.0
         self._payoff: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
         self._n_clone: int = 0
 
-        if require_validation:
+        if volatility is None or math.isnan(volatility):
+            volatility = BlackScholesCalculator.implied_volatility(
+                call_put=call_put, price=price, s=stock_price, k=strike_price, r=self._r, q=q, tau=self.os_term_m / 12)
+        else:
             calc_price = BlackScholesCalculator.price(
-                call_put=self._call_put, s=self._stock_price, k=self._strike_price,
-                r=math.log(1 + self._rf_curve.spot_rates[self.os_term_m]),
-                q=self._q, sigma=self._volatility, tau=self.os_term_m / 12)
+                call_put=call_put, s=stock_price, k=strike_price, r=self._r, q=q, sigma=volatility, tau=self.os_term_m / 12)
             if not math.isclose(self._price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                raise ValueError(f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}.")
+                msg = f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}."
+                if GLOBAL_CHECK_MODE == CheckMode.ERROR:
+                    raise ValueError(msg)
+                warnings.warn(msg)
+        self.volatility: float = volatility
+        self.q: float = q
 
         # create array variables
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='equity_option')
@@ -125,32 +128,14 @@ class EquityOption(BaseAsset):
         t = self.time
         self.tdv_qty_ad[t] = self._qty
         self.tdv_stock_price[t] = self._stock_price
-        self.tdv_volatility[t] = self._volatility
-        self.tdv_q[t] = self._q
+        self.tdv_volatility[t] = self.volatility
+        self.tdv_q[t] = self.q
         self.tdv_price[t] = self._price
         self.tdv_market_value_ad[t] = self.market_value
 
     @property
     def qty(self) -> float:
         return self._qty
-
-    @property
-    def volatility(self) -> float:
-        """Annualized volatility of the underlying."""
-        return self._volatility
-
-    @volatility.setter
-    def volatility(self, value: float) -> None:
-        self._volatility = value
-
-    @property
-    def q(self) -> float:
-        """Continuous annual dividend yield"""
-        return self._q
-
-    @q.setter
-    def q(self, value: float) -> None:
-        self._q = value
 
     @property
     def os_term_m(self) -> int:
@@ -165,6 +150,10 @@ class EquityOption(BaseAsset):
         self._payoff = 0.0
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
+
+    @property
+    def _r(self) -> float:
+        return math.log(1 + self._rf_curve.spot[self.os_term_m])
 
     @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
     def roll_forward(self, volatility: float | None = None, q: float | None = None, **kwargs) -> None:
@@ -189,39 +178,38 @@ class EquityOption(BaseAsset):
         if self.is_alive("eop"):
             self._payoff = 0.0
             if volatility is not None:
-                self._volatility = volatility
+                self.volatility = volatility
             if q is not None:
-                self._q = q
+                self.q = q
             self._price = BlackScholesCalculator.price(
                 call_put=self._call_put, s=self._stock_price, k=self._strike_price,
-                r=math.log(1 + self._rf_curve.spot_rates[self.os_term_m]),
-                q=self._q, sigma=self._volatility, tau=self.os_term_m / 12)
+                r=self._r, q=self.q, sigma=self.volatility, tau=self.os_term_m / 12)
         else:  # exercise at this month
-            self._payoff = (max(self._stock_price - self._strike_price, 0.0) if self._call_put == CallPut.CALL else
+            self._payoff = (max(self._stock_price - self._strike_price, 0.0) if self._call_put == "call" else
                             max(self._strike_price - self._stock_price, 0.0)) * self._qty
-            self._price, self._volatility, self._q = 0.0, 0.0, 0.0
+            self._price, self.volatility, self.q = 0.0, 0.0, 0.0
 
         self._cash_flow = self._payoff
         self.tdv_qty_bd[t] = self._qty
         self.tdv_stock_price[t] = self._stock_price
-        self.tdv_volatility[t] = self._volatility
-        self.tdv_q[t] = self._q
+        self.tdv_volatility[t] = self.volatility
+        self.tdv_q[t] = self.q
         self.tdv_price[t] = self._price
         self.tdv_market_value_bd[t] = self._price * self._qty
         self.tdv_cash_flow[t] = self._cash_flow
         self.tdv_payoff[t] = self._payoff
 
-    def get_greeks(self) -> dict[str, float]:
+    def get_greeks(self) -> Greeks:
         """
         Get greeks for the equity option.
 
         Returns:
-            dict[str, float]: dictionary of greeks.
+            Greeks: Greeks object.
         """
         return BlackScholesCalculator.greeks(
             call_put=self._call_put, s=self._stock_price, k=self._strike_price,
-            r=math.log(1 + self._rf_curve.spot_rates[self.os_term_m]),
-            q=self._q, sigma=self._volatility, tau=self.os_term_m / 12
+            r=math.log(1 + self._rf_curve.spot[self.os_term_m]),
+            q=self.q, sigma=self.volatility, tau=self.os_term_m / 12
         )
 
     @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
@@ -283,7 +271,7 @@ class EquityOption(BaseAsset):
             equity_index=self._equity_index,
             index_return_kind=self._index_return_kind,
             risk_free_yield_curve=self._rf_curve,
-            volatility=self._volatility,
+            volatility=self.volatility,
             model_engine=self._model_ref(),
             asset_id=new_asset_id,
             is_profile=False,
@@ -319,13 +307,13 @@ class EquityOption(BaseAsset):
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def cash_flow(self) -> float:
-        """float: Cash flow in period"""
+        """float: Current-period cash flow"""
         return self._cash_flow
 
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def payoff(self) -> float:
-        """float: Option payoff in period"""
+        """float: Current-period option payoff"""
         return self._payoff
 
     @property

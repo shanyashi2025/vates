@@ -3,10 +3,10 @@ import numpy as np
 import pandas as pd
 import numpy.typing as npt
 import warnings
-from dataclasses import dataclass
-from typing import Self
+from dataclasses import dataclass, field
+from typing import Self, Literal
 
-from vates.finmath import convert_interest_rates, solve_ytm
+from vates.finmath import convert_interest_rates, solve_ytm, solve_z_spread
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,20 +17,22 @@ class BondParameters:
     Attributes:
         issue_date (pd.Period): Issue date of the bond.
         maturity_date (pd.Period): Maturity date of the bond.
-        coupon_rate (float): Coupon rate.
+        coupon_rate (float): Coupon rate (decimal), e.g., 0.035 for 3.5%.
         coupon_frequency (int): Coupon frequency per year; possible values:
-            0: one-off payment at maturity
-            1: annually
-            2: half-yearly
+            0: at maturity / zero coupon (one-off payment)
+            1: annual
+            2: semi-annual
             4: quarterly
             12: monthly
         face_value (float): Face value of the bond.
+        issue_price (float): Issue price of the bond.
     """
     issue_date: pd.Period
     maturity_date: pd.Period
     coupon_rate: float
     coupon_frequency: int
     face_value: float
+    issue_price: float = float("nan")
 
     def __post_init__(self):
         if self.issue_date >= self.maturity_date:
@@ -39,20 +41,22 @@ class BondParameters:
             raise ValueError(f'face_value={self.face_value}, expected positive.')
         if self.coupon_frequency not in (0, 1, 2, 4, 12):
             raise ValueError(f'Invalid coupon_freq={self.coupon_frequency}, expected [0, 1, 2, 4, 12].')
-        if self.coupon_interval and self.lifespan_in_months % self.coupon_interval != 0:
+        if self.coupon_interval != 0 and self.lifespan_in_months % self.coupon_interval != 0:
             warnings.warn(
                 f"Months between maturity date ({self.maturity_date}) and issue date ({self.issue_date}) is not "
                 f"divisible by coupon interval ({self.coupon_interval}). Maturity date will be used in "
                 f"determining months to pay coupon.")
-        if not -0.05 < self.coupon_rate < 0.2:
-            warnings.warn(f'coupon_rate={self.coupon_rate} not in normal range, recommend to check.')
+        if not 0 <= self.coupon_rate < 0.2:
+            warnings.warn(f'coupon_rate={self.coupon_rate} not in normal range [0%, 20%), suggest to check.')
+        elif self.coupon_rate == 0:
+            if math.isnan(self.issue_price):
+                warnings.warn(f"Zero coupon bond: 'issue_price' is not provided, accrued interest is not available.")
+            elif self.issue_price > self.face_value:
+                warnings.warn(f"Zero coupon bond: issue price ({self.issue_price:.4f}) > face value ({self.face_value:.4f}).")
 
     @property
-    def coupon_interval(self) -> int | None:
-        if self.coupon_frequency != 0:
-            return 12 // self.coupon_frequency
-        else:
-            return None
+    def coupon_interval(self) -> int:
+        return (12 // self.coupon_frequency) if (self.coupon_frequency != 0) else 0
 
     @property
     def lifespan_in_months(self) -> int:
@@ -67,13 +71,19 @@ class BondCashFlow:
     Attributes:
         coupon (np.ndarray): Coupon cash flows of the bond
         principal (np.ndarray): Principal cash flows of the bond
+        accrued_interest (np.ndarray): Accrued interest (ex-coupon) of the bond
     """
     coupon: npt.NDArray[np.float64]
     principal: npt.NDArray[np.float64]
+    accrued_interest: npt.NDArray[np.float64] = field(default_factory=lambda: np.empty(0))
 
     def __post_init__(self):
         if len(self.coupon) != len(self.principal):
             raise ValueError(f"len(coupon): {len(self.coupon)} != len(principal): {len(self.coupon)}")
+        if len(self.accrued_interest) == 0:
+            warnings.warn(f"`accrued_interest` is not provided.")
+        elif len(self.accrued_interest) != len(self.principal):
+            warnings.warn(f"len(accrued_interest): {len(self.coupon)} != len(principal): {len(self.coupon)}")
 
     @classmethod
     def from_params(cls, params: BondParameters) -> Self:
@@ -94,15 +104,20 @@ class BondCashFlow:
         principal = np.zeros(n_months)
         principal[-1] = face_value
         coupon = np.zeros(n_months)
+        accrued_interest = np.zeros(n_months)
         if coupon_rate == 0.0:  # zero coupon bond
-            pass
+            accrued_interest[:-1] = np.arange(1, n_months) / n_months * (face_value - params.issue_price)
         elif coupon_freq == 0:  # one-off payment at maturity
             coupon[-1] = face_value * coupon_rate
+            accrued_interest[:-1] = np.arange(1, n_months) / n_months * coupon[-1]
         else:  # i.e. coupon_freq in (1, 2, 4, 12)
             amount = face_value * coupon_rate / coupon_freq
             interval = 12 // coupon_freq
             coupon[::-interval] = amount  # traverse the array backward
-        return cls(coupon=coupon, principal=principal)
+            offset = n_months % interval
+            factor = np.arange(1 - offset, n_months - offset) % interval
+            accrued_interest[:-1] = factor / interval * amount
+        return cls(coupon=coupon, principal=principal, accrued_interest=accrued_interest)
 
     @property
     def total(self) -> npt.NDArray[np.float64]:
@@ -165,11 +180,26 @@ class BondCashFlowGenerator:
             ref_date (pd.Period): The date for which to calculate principal.
 
         Returns:
-            float: Principal payment for the month (at the maturity date).
+            float: Principal payment for the month.
         """
         age_in_month = (ref_date - self.params.issue_date).n
         if 0 < age_in_month <= self.params.lifespan_in_months:
             return float(self._bond_cash_flow.principal[age_in_month - 1])
+        return 0.0
+
+    def get_accrued_interest(self, ref_date: pd.Period) -> float:
+        """
+        Get the accrued interest (ex-coupon) as at end of a specific month.
+
+        Args:
+            ref_date (pd.Period): The date for which to calculate coupon.
+
+        Returns:
+            float: Accrued interest (ex-coupon) as at end of the month.
+        """
+        age_in_month = (ref_date - self.params.issue_date).n
+        if 0 < age_in_month < self.params.lifespan_in_months:
+            return float(self._bond_cash_flow.accrued_interest[age_in_month - 1])
         return 0.0
 
     def get_future_cash_flow(self, ref_date: pd.Period) -> npt.NDArray[np.float64]:
@@ -180,21 +210,20 @@ class BondCashFlowGenerator:
             ref_date (pd.Period): The specific date (t).
 
         Returns:
-            npt.NDArray[np.float64]: Array of future cash flows (t+1, t+2, ...), length is 0 for matured.
+            npt.NDArray[np.float64]: Array of future cash flows (t+1, t+2, ...), `np.zeros(0)` for matured or not yet issued.
         """
         age_in_month = (ref_date - self.params.issue_date).n
-        return self._total_cash_flow[age_in_month:]
+        if 0 <= age_in_month < self.params.lifespan_in_months:
+            return self._total_cash_flow[age_in_month:]
+        return np.zeros(0)
 
 
-class BondPricer:
+class BondAmortizer:
     """
-    Handles bond pricing calculations.
-
-    Attributes:
-        cash_flow_gen (BondCashFlowGenerator): Cash flow generator.
+    Handles bond amortization.
     """
 
-    __slots__ = ('cash_flow_gen', '_amortized_cost_prices', '_amortized_cost_interests')
+    __slots__ = ('_cash_flow_gen', '_params', '_effective_annual_rate', '_prices', '_interests',)
 
     def __init__(self, cash_flow_generator: BondCashFlowGenerator):
         """
@@ -203,176 +232,172 @@ class BondPricer:
         Args:
             cash_flow_generator (BondCashFlowGenerator): Cash flow generator.
         """
-        self.cash_flow_gen: BondCashFlowGenerator = cash_flow_generator
-        self._amortized_cost_prices: np.ndarray | None = None
-        self._amortized_cost_interests: np.ndarray | None = None
+        self._cash_flow_gen: BondCashFlowGenerator = cash_flow_generator
+        self._params: BondParameters = cash_flow_generator.params
+        self._effective_annual_rate: float = float("nan")
+        self._prices: np.ndarray = np.zeros(0)
+        self._interests: np.ndarray = np.zeros(0)
 
-    def calculate_market_price(self, valn_date: pd.Period, *, spot: npt.NDArray[np.float64] | None = None,
-                               discount: npt.NDArray[np.float64] | None = None) -> float:
+    def amortize(self, start_date: pd.Period, start_price: float) -> None:
+        cash_flow = self._cash_flow_gen.get_future_cash_flow(start_date)
+        amort_rate = solve_ytm(target_pv=start_price, cash_flow=cash_flow, freq=1, initial_guess=self._params.coupon_rate)
+        n = (start_date - self._params.issue_date).n
+        n_months = self._params.lifespan_in_months
+        prices = np.full(n_months + 1, fill_value=np.nan)
+        interests = np.full(n_months + 1, fill_value=np.nan)
+        prices[n] = start_price
+        factor = (1 + amort_rate) ** (1 / 12)
+        for i, cf in enumerate(cash_flow, n + 1):
+            prices[i] = prices[i-1] * factor - cf
+        interests[1:] = prices[:-1] * (factor - 1)
+        self._effective_annual_rate = amort_rate
+        self._prices = prices
+        self._interests = interests
+
+    def get_price(self, ref_date: pd.Period) -> float:
+        age_in_month = (ref_date - self._params.issue_date).n
+        if 0 <= age_in_month <= self._params.lifespan_in_months:
+            return self._prices[age_in_month] if (self._prices is not None) else float('nan')
+        return 0.0
+
+    def get_interest(self, ref_date: pd.Period) -> float:
+        age_in_month = (ref_date - self._params.issue_date).n
+        if 0 <= age_in_month <= self._params.lifespan_in_months:
+            return self._interests[age_in_month] if (self._interests is not None) else float('nan')
+        return 0.0
+
+    def get_amortization_rate(self, kind: Literal["nominal", "effective"]) -> float:
+        freq = self._params.coupon_frequency
+        if kind == "effective" or freq == 1 or freq == 0:
+            return self._effective_annual_rate
+        return ((1 + self._effective_annual_rate) ** (1 / freq) - 1) * freq
+
+
+@dataclass(slots=True, frozen=True)
+class BondRiskMetrics:
+    yield_to_maturity: float
+    macaulay_duration: float
+    modified_duration: float
+    convexity: float
+    effective_duration: float
+
+
+class BondPricer:
+    """
+    Handles bond pricing calculations.
+
+    Attributes:
+        _cash_flow_gen (BondCashFlowGenerator): Cash flow generator.
+    """
+
+    __slots__ = ('_cash_flow_gen',)
+
+    def __init__(self, cash_flow_generator: BondCashFlowGenerator):
+        """
+        Initialize the bond pricer.
+
+        Args:
+            cash_flow_generator (BondCashFlowGenerator): Cash flow generator.
+        """
+        self._cash_flow_gen: BondCashFlowGenerator = cash_flow_generator
+
+    def calculate_price(self, valn_date: pd.Period, *, discount_rate: npt.NDArray[np.float64],
+                        discount_rate_kind: Literal["discount", "spot"]) -> float:
         """
         Calculate market price using risk-adjusted spot rates.
 
         Args:
             valn_date (pd.Period): Valuation date.
-            spot (npt.NDArray[np.float64]): Spot rates.
-            discount (npt.NDArray[np.float64]): Discount rates.
+            discount_rate (npt.NDArray[np.float64]): Discount rate.
+            discount_rate_kind (Literal["discount", "spot"]): Discount rate kind.
 
         Returns:
             float: Market price.
 
         Raises:
-            ValueError: Neither 'discount_factors' nor 'spot' are provided.
+            ValueError: Invalid `curve_kind`.
         """
-        cash_flow = self.cash_flow_gen.get_future_cash_flow(valn_date)
+        cash_flow = self._cash_flow_gen.get_future_cash_flow(valn_date)
         n = len(cash_flow)
         if n == 0:  # matured
             return 0.0
-        if discount is not None:
-            pass
-        elif spot is not None:
-            discount = convert_interest_rates(spot, interval_unit="M", from_kind="spot", to_kind="discount")
+        if discount_rate_kind == "discount":
+            discount = discount_rate
+        elif discount_rate_kind == "spot":
+            discount = convert_interest_rates(discount_rate, interval_unit="M", from_kind="spot", to_kind="discount")
         else:
-            raise ValueError(f"Neither 'discount_factors' nor 'spot' are provided.")
+            raise ValueError(f"Invalid curve kind: {discount_rate_kind}, expected ('discount', 'spot')")
         return np.dot(cash_flow, discount[1:n + 1])
 
-    def calculate_amortized_cost_price(self, valn_date: pd.Period, amort_rate: float) -> float:
-        """
-        Calculate amortized price using amortized rate.
+    def solve_z_spread(self, valn_date: pd.Period, *, price: float, spot: npt.NDArray[np.float64]) -> float:
+        """Solve z-spread for the bond
 
         Args:
             valn_date (pd.Period): Valuation date.
-            amort_rate (float): Amortization rate.
+            price (float): Market price of the bond.
+            spot (npt.NDArray[np.float64]): Spot rates.
 
         Returns:
-            float: Amortized price.
+            float: z-spread of the bond.
         """
-        cash_flow = self.cash_flow_gen.get_future_cash_flow(valn_date)
-        n = len(cash_flow)
-        if n == 0:  # matured
-            return 0.0
-        time = np.arange(1, n + 1)  # time in month
-        freq = self.cash_flow_gen.params.coupon_frequency
-        freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
-        factor = (1 + amort_rate / freq) ** (-freq / 12)
-        discount = factor ** time
-        return np.dot(cash_flow, discount)
+        cash_flow = self._cash_flow_gen.get_future_cash_flow(valn_date)
+        return solve_z_spread(target_pv=price, cash_flow=cash_flow, spot=spot)
 
-    def lock_amortized_cost_prices(self, amort_rate: float, start_date: pd.Period | None = None,
-                                   start_price: float | None = None) -> None:
-        if start_date is None:
-            start_date = self.cash_flow_gen.params.issue_date
-            n = 0
-            start_price = self.calculate_amortized_cost_price(start_date, amort_rate)
-        else:
-            n = (start_date - self.cash_flow_gen.params.issue_date).n
-        if start_price is None:
-            raise ValueError(f"'init_price' is not provided.")
-        prices = np.full(self.cash_flow_gen.params.lifespan_in_months + 1, fill_value=np.nan)
-        interests = np.full(self.cash_flow_gen.params.lifespan_in_months + 1, fill_value=np.nan)
-        prices[n] = start_price
-        cash_flow = self.cash_flow_gen.get_future_cash_flow(start_date)
-        freq = self.cash_flow_gen.params.coupon_frequency
-        freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
-        factor = (1 + amort_rate / freq) ** (freq / 12)
-        factor_int = factor - 1
-        for i, cf in enumerate(cash_flow, n + 1):
-            prices[i] = prices[i-1] * factor - cf
-            interests[i] = prices[i-1] * factor_int
-        self._amortized_cost_prices = prices
-        self._amortized_cost_interests = interests
-
-    def get_amortized_cost_price(self, ref_date: pd.Period) -> float:
-        if self._amortized_cost_prices is None:
-            return float('nan')
-        n = (ref_date - self.cash_flow_gen.params.issue_date).n
-        return float(self._amortized_cost_prices[n])
-
-    def get_amortized_cost_interest(self, ref_date: pd.Period) -> float:
-        if self._amortized_cost_interests is None:
-            return float('nan')
-        n = (ref_date - self.cash_flow_gen.params.issue_date).n
-        return float(self._amortized_cost_interests[n])
-
-
-class BondRiskCalculator:
-    """
-    Handles risk metric calculations (duration, convexity, etc.).
-
-    Attributes:
-        _pricer (BondPricer): Bond pricer.
-    """
-    __slots__ = ('_pricer',)
-
-    def __init__(self, pricer: BondPricer):
-        """
-        Initialize the risk calculator.
-
-        Args:
-            pricer (BondPricer): Bond pricer.
-        """
-        self._pricer = pricer
-
-    def calculate_all_risk_metrics(self, *, valn_date: pd.Period, market_price: float,
-                                   spot: npt.NDArray[np.float64], eff_dur_delta: float = 0.001):
+    def calculate_risk_metrics(self, *, valn_date: pd.Period, price: float, spot: npt.NDArray[np.float64],
+                               eff_dur_delta: float) -> BondRiskMetrics:
         """
         Calculate all risk metrics for the bond.
 
         Args:
             valn_date (pd.Period): Valuation date.
-            market_price (float): Market price of the bond.
+            price (float): Market price of the bond.
             spot (npt.NDArray[np.float64]): Spot rates for effective duration calculation.
-            eff_dur_delta (float): Delta yiled curve for effective duration calculation.
+            eff_dur_delta (float): Delta yield curve for effective duration calculation.
+
+        Returns:
+            BondRiskMetrics: BondRiskMetrics object.
+
         """
-        ytm = self.calculate_yield_to_maturity(valn_date=valn_date, market_price=market_price)
-        mac_dur, mod_dur, conv = self.calculate_duration_convexity(valn_date=valn_date, ytm=ytm,
-                                                                   market_price=market_price)
-        eff_dur = self.calculate_effective_duration(valn_date=valn_date, spot=spot, market_price=market_price,
-                                                    delta=eff_dur_delta)
+        ytm = self.calculate_yield_to_maturity(valn_date=valn_date, price=price)
+        mac_dur, mod_dur, conv = self.calculate_duration_convexity(valn_date=valn_date, ytm=ytm)
+        eff_dur = self.calculate_effective_duration(valn_date=valn_date, spot=spot, delta=eff_dur_delta)
+        return BondRiskMetrics(yield_to_maturity=ytm, macaulay_duration=mac_dur, modified_duration=mod_dur,
+                               convexity=conv, effective_duration=eff_dur)
 
-        return {
-            "yield_to_maturity": ytm,
-            "macaulay_duration": mac_dur,
-            "modified_duration": mod_dur,
-            "convexity": conv,
-            "effective_duration": eff_dur,
-        }
-
-    def calculate_yield_to_maturity(self, *, valn_date: pd.Period, market_price: float) -> float:
+    def calculate_yield_to_maturity(self, *, valn_date: pd.Period, price: float) -> float:
         """
         Calculate yield to maturity.
 
         Args:
             valn_date (pd.Period): Valuation date.
-            market_price (float): Market price of the bond.
+            price (float): Market price of the bond.
 
         Returns:
             float: Yield to maturity.
         """
-        freq = self._pricer.cash_flow_gen.params.coupon_frequency
+        freq = self._cash_flow_gen.params.coupon_frequency
         freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
-        cash_flow = self._pricer.cash_flow_gen.get_future_cash_flow(valn_date)
+        cash_flow = self._cash_flow_gen.get_future_cash_flow(valn_date)
         if len(cash_flow) == 0:  # matured
             return 0.0
-        return solve_ytm(target_pv=market_price, cash_flow=cash_flow, freq=freq, initial_guess=0.0)
+        return solve_ytm(target_pv=price, cash_flow=cash_flow, freq=freq, initial_guess=0.0)
 
-    def calculate_duration_convexity(self, *, valn_date: pd.Period, ytm: float, market_price: float | None = None
-                                     ) -> tuple[float, float, float]:
+    def calculate_duration_convexity(self, *, valn_date: pd.Period, ytm: float) -> tuple[float, float, float]:
         """
         Calculate Macaulay Duration, Modified Duration and Convexity
 
         Args:
             valn_date (pd.Period): Valuation date.
             ytm (float): Yield to maturity.
-            market_price (float|None): Market price for validation, if None skipped.
 
         Returns:
             tuple[float, float, float]: (mac_duration, mod_duration, convexity).
         """
-        cash_flow = self._pricer.cash_flow_gen.get_future_cash_flow(valn_date)
+        cash_flow = self._cash_flow_gen.get_future_cash_flow(valn_date)
         if len(cash_flow) == 0:  # matured
             return 0.0, 0.0, 0.0
 
-        freq = self._pricer.cash_flow_gen.params.coupon_frequency
+        freq = self._cash_flow_gen.params.coupon_frequency
         freq = 1 if freq == 0 else freq  # 1 for zero coupon bond
         disc_fac = (1 / (1 + ytm / freq)) ** (1 / 12 * freq)  # monthly discount factor
 
@@ -389,9 +414,6 @@ class BondRiskCalculator:
             weighted_time += t * pv_cf
             convexity_sum += pv_cf * t * (t + 1 / freq)
 
-        if market_price and math.isclose(present_value, market_price, rel_tol=1e-6, abs_tol=1e-8):
-            raise ValueError(f'Present value {present_value: .4f} != market price {market_price: .4f}')
-
         mac_duration = weighted_time / present_value
         mod_duration = mac_duration / (1 + ytm / freq)
 
@@ -400,23 +422,19 @@ class BondRiskCalculator:
 
         return mac_duration, mod_duration, convexity
 
-    def calculate_effective_duration(self, *, valn_date: pd.Period, spot: npt.NDArray[np.float64],
-                                     market_price: float | None = None, delta: float = 0.001) -> float:
+    def calculate_effective_duration(self, *, valn_date: pd.Period, spot: npt.NDArray[np.float64],delta: float) -> float:
         """
         Calculate effective duration
 
         Args:
             valn_date (pd.Period): Valuation date.
             spot (npt.NDArray[np.float64]): Spot rates.
-            market_price (float|None): Market price for validation, if None skipped.
-            delta (float): Delta yiled curve for effective duration calculation.
+            delta (float): Delta yield curve for effective duration calculation.
 
         Returns:
             float: Effective duration
         """
-        pv0 = self._pricer.calculate_market_price(valn_date, spot=spot)
-        if market_price and math.isclose(pv0, market_price, rel_tol=1e-6, abs_tol=1e-8):
-            raise ValueError(f'Present value {pv0: .4f} != market price {market_price: .4f}')
-        pvu = self._pricer.calculate_market_price(valn_date, spot=spot + delta)
-        pvd = self._pricer.calculate_market_price(valn_date, spot=spot - delta)
-        return (pvd - pvu) / (2 * delta * pv0)
+        pv_ = self.calculate_price(valn_date, discount_rate=spot, discount_rate_kind="spot")
+        pvu = self.calculate_price(valn_date, discount_rate=spot + delta, discount_rate_kind="spot")
+        pvd = self.calculate_price(valn_date, discount_rate=spot - delta, discount_rate_kind="spot")
+        return (pvd - pvu) / (2 * delta * pv_)

@@ -296,13 +296,13 @@ class AssetMaster:
                 n_months = (rec.maturity_date - rec.issue_date).n,
             )
 
-            if rec.build_pipeline != "":
+            if pd.isna(rec.build_pipeline):
+                build_pipeline = None
+            else:
                 build_pipeline: list[str | tuple[str, dict]] = rec.build_pipeline.split(cls.pipe_operator)
                 for i, item in enumerate(build_pipeline):
                     if item == "prob_of_default":
                         build_pipeline[i] = ("prob_of_default", {"credit_spread": rec.credit_spread})
-            else:
-                build_pipeline = []
 
             kwargs = rec.to_dict()
             kwargs.pop("build_pipeline")
@@ -313,7 +313,7 @@ class AssetMaster:
                 model_engine=model_engine,
                 build_pipeline=build_pipeline,
                 bond_cash_flow=bond_cash_flow,
-                amortized_cost_price=rec.amortized_cost_price_dirty,
+                amortized_price=rec.amortized_price_dirty,
                 market_price=rec.market_price_dirty,
                 currency=econ_master.get_currency(rec.currency_id),
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
@@ -346,6 +346,7 @@ class AssetMaster:
 
         principal = np.zeros(n_months)
         coupon = np.zeros(n_months)
+        accrued_interest = np.zeros(n_months)
 
         df = df.loc[(df["bond_cash_flow_id"] == bond_cash_flow_id)].astype(
             {"month": int, "principal": float, "coupon": float}).set_index("month")
@@ -355,8 +356,9 @@ class AssetMaster:
             if month in df.index:
                 principal[i] = df.at[month, "principal"]
                 coupon[i] = df.at[month, "coupon"]
+                accrued_interest[i] = df.at[month, "accrued_interest"]
 
-        return {"principal": principal, "coupon": coupon}
+        return {"principal": principal, "coupon": coupon, "accrued_interest": accrued_interest}
 
     @classmethod
     def build_profile_bond_from_df(
@@ -393,7 +395,7 @@ class AssetMaster:
         df["issue_date"] = pd.PeriodIndex([p] * len(df), freq="M")
         df["maturity_date"] = df["issue_date"] + df["maturity_term_y"] * 12
         df["market_price_dirty"] = df["face_value"]  # purchase at par
-        df["amortized_cost_price_dirty"] = df["face_value"]
+        df["amortized_price_dirty"] = df["face_value"]
 
         records = BondRecord.from_df(df)
 
@@ -405,7 +407,7 @@ class AssetMaster:
                 "bond",
                 model_engine=model_engine,
                 build_pipeline=["coupon_rate"],
-                amortized_cost_price=rec.amortized_cost_price_dirty,
+                amortized_price=rec.amortized_price_dirty,
                 market_price=rec.market_price_dirty,
                 currency=econ_master.get_currency(rec.currency_id),
                 yield_curve=econ_master.get_risk_adj_curve((rec.base_yield_curve_id, rec.spread_id)),
@@ -560,10 +562,10 @@ class AssetMaster:
             ifrs_classification = row["ifrs_classification"]
             local_classification = row["local_classification"]
             stat_classification = row["stat_classification"]
-            if "build_pipeline" in df.columns:
-                build_pipeline: list[str] | None = str(row["build_pipeline"]).split(cls.pipe_operator)
-            else:
+            if not "build_pipeline" in df.columns or pd.isna(row["build_pipeline"]):
                 build_pipeline = None
+            else:
+                build_pipeline: list[str] | None = str(row["build_pipeline"]).split(cls.pipe_operator)
 
             # create instance
             obj = create_asset(

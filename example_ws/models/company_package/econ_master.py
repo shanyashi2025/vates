@@ -219,10 +219,10 @@ class EconMaster:
 
         # determine rate type and process curve data
         if var.measure == "PRICE":
-            kind = "discount_factors"
+            kind = "discount"
             rates = np.insert(arr=rates, obj=0, values=1)  # let discount_factor = 1 at term 0
         elif var.measure == "SPOT":
-            kind = "spot_rates"
+            kind = "spot"
             rates = np.insert(arr=rates, obj=0, values=0)  # let spot_rate = 0 at term 0
         else:
             raise ValueError(f"{var.descr}: invalid {var.measure=}")
@@ -278,8 +278,8 @@ class EconMaster:
             return
 
         curve.update(kind="spot",
-                     value=rf_curve.spot_rates if spread is None else
-                     make_risk_adjusted_rates(rf_rates=rf_curve.spot_rates,
+                     value=rf_curve.spot if spread is None else
+                     make_risk_adjusted_rates(rf_rates=rf_curve.spot,
                                               proportional_spread=spread.proportional,
                                               additive_spread=spread.additive))
 
@@ -315,14 +315,9 @@ class EconMaster:
         var = esg_vars["LGD"]
         lgd = var.data[var.ipos_term, ipos_date] / var.divby
 
-        # 3. pd_affects_decrement
-        var = esg_vars["pd_affects_decrement"]
-        pd_affects_decrement = var.fixed_value
-
         econ_obj.update(
             marginal_prob_of_default=float(mpd),
             loss_given_default=float(lgd),
-            pd_affects_decrement=pd_affects_decrement,
         )
 
     @staticmethod
@@ -390,7 +385,7 @@ class EconMaster:
             short_rate_id = f'{curve_id}:short_rate'
             if short_rate_id not in econ_asm:
                 econ_asm[short_rate_id] = self.econ_asm.get(f'{short_rate_id}:next', 0)
-                econ_asm[f'{short_rate_id}:next'] = (1 / curve_obj.discount_factors[1]) ** 12 - 1  # convert to annual effective rates
+                econ_asm[f'{short_rate_id}:next'] = (1 / curve_obj.discount[1]) ** 12 - 1  # convert to annual effective rates
 
         self.econ_asm |= econ_asm
 
@@ -407,7 +402,7 @@ class EconMaster:
         yield_curves = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=YieldCurve,
-            econ_id_attr="curve_id",
+            econ_obj_kw="curve_id",
             esg_params=esg_params.get("yield_curves"),
             esg_df=esg_df,
             variable_spec={"rates": ["measure", "term", "term_type", "interp_method"]}
@@ -415,7 +410,7 @@ class EconMaster:
         spreads = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=Spread,
-            econ_id_attr="spread_id",
+            econ_obj_kw="spread_id",
             esg_params=esg_params.get("spreads"),
             esg_df=esg_df,
             variable_spec={"spread_add": ["measure", "divby"],
@@ -424,17 +419,16 @@ class EconMaster:
         default_risks = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=DefaultRisk,
-            econ_id_attr="default_risk_id",
+            econ_obj_kw=["default_risk_id", "is_affect_decrement", "exposure_kind"],
             esg_params=esg_params.get("default_risks"),
             esg_df=esg_df,
             variable_spec={"MPD": ["measure", "divby", "compound_freq"],
-                           "LGD": ["measure", "divby"],
-                           "pd_affects_decrement": ["measure", "fixed_value"]}
+                           "LGD": ["measure", "divby"]}
         )
         equity_indices = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=EquityIndex,
-            econ_id_attr="index_id",
+            econ_obj_kw="index_id",
             esg_params=esg_params.get("equity_indices"),
             esg_df=esg_df,
             variable_spec={"total_return_index": ["measure"],
@@ -443,7 +437,7 @@ class EconMaster:
         currencies = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=Currency,
-            econ_id_attr="currency_id",
+            econ_obj_kw="currency_id",
             esg_params=esg_params.get("currencies"),
             esg_df=esg_df,
             variable_spec={}
@@ -468,7 +462,7 @@ class EconMaster:
         *,
         model_engine: ProjModelEngine,
         econ_cls,
-        econ_id_attr: str,
+        econ_obj_kw: str | list[str],
         esg_params: dict | None,
         esg_df: pd.DataFrame,
         variable_spec: dict[str, list]
@@ -479,7 +473,7 @@ class EconMaster:
         Args:
             model_engine: Model engine object.
             econ_cls: Econ class (YieldCurve | Spread | DefaultRisk | EquityIndex | Currency).
-            econ_id_attr (str): Attribute name for the id.
+            econ_obj_kw (str | list[str]): Econ object keywords.
             esg_params (dict): Dict containing esg params.
             esg_df (pd.DataFrame): DataFrame containing esg data.
             variable_spec (dict): Dict containing variable spec.
@@ -491,11 +485,11 @@ class EconMaster:
             return []
 
         ctx_list = []
+        econ_obj_kw = [econ_obj_kw] if isinstance(econ_obj_kw, str) else econ_obj_kw
         var_default_attr_dict = esg_params.get("variable_default_attribute") or {}
         for instrument in esg_params["instruments"]:
-            econ_id = instrument[econ_id_attr]
-            kwargs = {"model_engine": model_engine, econ_id_attr: econ_id}
-            obj = econ_cls(**kwargs)
+            kwargs = {kw: instrument[kw] for kw in econ_obj_kw}
+            obj = econ_cls(model_engine=model_engine, **kwargs)
             economy = instrument["economy"]
             class_ = instrument["class"]
 
@@ -507,7 +501,7 @@ class EconMaster:
                           for key in attr_list}
                 esg_vars[var_name] = EsgVariable(economy, class_, **kwargs)
 
-            ctx = EconContext(descr=econ_id, econ_obj=obj, esg_vars=esg_vars)
+            ctx = EconContext(econ_obj=obj, esg_vars=esg_vars)
             ctx.set_esg_var_data(esg_df)
             ctx_list.append(ctx)
 

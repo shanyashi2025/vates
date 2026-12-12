@@ -24,7 +24,7 @@ class YieldCurve:
         *range(12, 61, 12), *range(120, 601, 120)))  # default: 1/2/3/4/5/10/20/30/40/50Y
 
     __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update',
-                 'curve_id', '_curve', '_output_terms', 'tdv_spot_rates',)
+                 'curve_id', '_curve', '_output_terms', 'tdv_spot',)
 
     def __init__(
         self,
@@ -45,60 +45,59 @@ class YieldCurve:
         self._output_terms: list[int] | tuple[int, ...] = (output_terms if output_terms is not None else
                                                            self._default_output_terms)
 
-        self.tdv_spot_rates: TDimArrayVariable = make_proj_variable(
+        self.tdv_spot: TDimArrayVariable = make_proj_variable(
             "spot_rate", owner=curve_id, tag='yield_curve', dims=[self._output_terms], model_engine=model_engine)
         self._last_update: int = self.time or 0
 
     def update(self, *,
-               kind: Literal["spot_rates", "spot", "spotac", "zeroac", "forward_rates", "forward", "forwardac",
-               "discount_factors", "discount"] | None = None,
+               kind: Literal["spot", "spotac", "zeroac", "forward", "forwardac", "discount"] | None = None,
                value: npt.NDArray[np.float64] | None = None) -> None:
         """
         Update the yield curve for the current time step.
 
         Args:
-            kind (Literal["spot_rates", "forward_rates", "discount_factors"]): Update from.
+            kind (Literal["spot", "spotac", "zeroac", "forward", "forwardac", "discount"]): Update from.
             value (npt.NDArray[np.float64]): Updated value; if None, the previous value is retained.
         """
         if value is not None:
-            if kind in ("spot_rates", "spot", "spotac", "zeroac"):
+            if kind in ("spot", "spotac", "zeroac"):
                 self._curve = InterestRateTermStructure.from_zeroac(value, interval_unit="M")
-            elif kind in ("forward_rates", "forward", "forwardac"):
+            elif kind in ("forward", "forwardac"):
                 self._curve = InterestRateTermStructure.from_forwardac(value, interval_unit="M")
-            elif kind in ("discount_factors", "discount"):
+            elif kind in ("discount",):
                 self._curve = InterestRateTermStructure.from_discount(value, interval_unit="M")
             else:
                 raise ValueError(f"Invalid {kind=}, expected: ('spot', 'forward', 'discount').")
 
-        spot = self._curve.spotac
+        spot = self._curve.spot
         n = len(spot)
-        self.tdv_spot_rates[self.time] = np.array([0.0 if i >= n else spot[i] for i in self._output_terms])
+        self.tdv_spot[self.time] = np.array([0.0 if i >= n else spot[i] for i in self._output_terms])
 
         self._last_update = self.time
 
     @property
-    def spot_rates(self) -> npt.NDArray[np.float64]:
-        """npt.NDArray[np.float64] | None: Spot rates, or None if the curve has not been initialized."""
+    def spot(self) -> npt.NDArray[np.float64]:
+        """npt.NDArray[np.float64]: Spot curve, or None if the curve has not been initialized."""
         maybe_raise_on_compare(self._last_update, self.time)
-        return self._curve.spotac
+        return self._curve.spot
 
     @property
-    def discount_factors(self) -> npt.NDArray[np.float64]:
-        """npt.NDArray[np.float64] | None: Discount factors, or None if the curve has not been initialized."""
+    def discount(self) -> npt.NDArray[np.float64]:
+        """npt.NDArray[np.float64]: Discount factors, or None if the curve has not been initialized."""
         maybe_raise_on_compare(self._last_update, self.time)
         return self._curve.discount
 
     @property
-    def forward_rates(self) -> npt.NDArray[np.float64]:
-        """npt.NDArray[np.float64] | None: Forward rates, or None if the curve has not been initialized."""
+    def forward(self) -> npt.NDArray[np.float64]:
+        """npt.NDArray[np.float64]: Forward curve, or None if the curve has not been initialized."""
         maybe_raise_on_compare(self._last_update, self.time)
-        return self._curve.forwardac
+        return self._curve.forward
 
     @property
-    def par_yields(self) -> dict[int, npt.NDArray[np.float64]]:
-        """dict[int, npt.NDArray[np.float64]] | None: Par yields, or None if the curve has not been initialized."""
+    def par(self) -> dict[int, npt.NDArray[np.float64]]:
+        """dict[int, npt.NDArray[np.float64]]: Par curve, or None if the curve has not been initialized."""
         maybe_raise_on_compare(self._last_update, self.time)
-        return self._curve.parac
+        return self._curve.par
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self.curve_id}'"

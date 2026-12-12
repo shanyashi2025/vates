@@ -449,6 +449,11 @@ class InterestRateTermStructure:
             raise ValueError("Par-yield arrays must have the same length as the discount-factor array.")
 
     @property
+    def spot(self) -> np.ndarray:
+        """np.ndarray: Annually compounded spot (zero) rates."""
+        return self.zeroac
+
+    @property
     def spotac(self) -> np.ndarray:
         """np.ndarray: Annually compounded spot (zero) rates."""
         return self.zeroac
@@ -457,6 +462,16 @@ class InterestRateTermStructure:
     def spotcc(self) -> np.ndarray:
         """np.ndarray: Continuously compounded spot (zero) rates."""
         return self.zerocc
+
+    @property
+    def forward(self) -> np.ndarray:
+        """np.ndarray: Annually compounded forward rates."""
+        return self.forwardac
+
+    @property
+    def par(self) -> dict[int, np.ndarray]:
+        """dict[int, np.ndarray]: Par yields keyed by coupon frequency."""
+        return self.parac
 
     @property
     def max_maturity(self) -> int:

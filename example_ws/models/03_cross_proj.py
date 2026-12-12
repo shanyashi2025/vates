@@ -180,7 +180,7 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
             return
 
         # --- (1) process economic assumptions ---
-        gby_60d_ma = np.array([gby_60d_ma_curve.spot_rates[i * 12] for i in range(41)])  # strip year data
+        gby_60d_ma = np.array([gby_60d_ma_curve.spot[i * 12] for i in range(41)])  # strip year data
         cross_intba, cross_intup, cross_intdn = interest_risk_discount_curve(gby_60d_ma=gby_60d_ma)
         cross_intba_spot = _interp_monthly_spot(cross_intba)
         cross_intup_spot = _interp_monthly_spot(cross_intup)
@@ -189,7 +189,7 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
         # --- (2) build asset objects that are in-force as at the time point ---
         aging_assets_df_dict = {
             item: m.read_csv(
-                str(aging_assets_input_filelist_df.at[date_index, item]), keep_default_na=False, default=pd.DataFrame())
+                str(aging_assets_input_filelist_df.at[date_index, item]), default=pd.DataFrame())
             for item in asset_filename_list
         }
         aging_assets_master_dict = {
@@ -212,9 +212,11 @@ def cross_model(start_year: int, start_month: int, end_year: int, scenario: str,
                 ctx.mc_equity += asset.market_value * mc_factor_equity
             # --- (3.1.2) interest rate risk mc ---
             for asset in aging_assets_master.bond_ls:
-                ctx.aa_int_base += asset.pricer.calculate_market_price(p, spot=cross_intba_spot) * asset.qty
-                ctx.aa_int_up += asset.pricer.calculate_market_price(p, spot=cross_intup_spot) * asset.qty
-                ctx.aa_int_dn += asset.pricer.calculate_market_price(p, spot=cross_intdn_spot) * asset.qty
+                qty = asset.qty
+                pricer = asset._pricer
+                ctx.aa_int_base += pricer.calculate_price(p, discount_rate=cross_intba_spot, discount_rate_kind="spot") * qty
+                ctx.aa_int_up += pricer.calculate_price(p, discount_rate=cross_intup_spot, discount_rate_kind="spot") * qty
+                ctx.aa_int_dn += pricer.calculate_price(p, discount_rate=cross_intdn_spot, discount_rate_kind="spot") * qty
                 ctx.mc_spread += asset.market_value * mc_factor_spread
 
             # --- (3.2) collect liability mc input ---

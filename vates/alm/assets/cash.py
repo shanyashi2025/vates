@@ -16,7 +16,7 @@ class Cash(BaseAsset):
         _nominal (float): Nominal value of the cash asset.
 
     """
-    __slots__ = ('_nominal', '_cash_flow', '_purchase_amount', '_sale_proceeds',
+    __slots__ = ('_nominal', '_cash_flow', '_interest', '_purchase_amount', '_sale_proceeds',
                  'tdv_market_value_bd', 'tdv_market_value_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
 
     def __init__(
@@ -44,6 +44,7 @@ class Cash(BaseAsset):
                          entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
         self._nominal: float = self._ensure_non_zero(nominal)
         self._cash_flow: float = 0.0
+        self._interest: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
 
@@ -51,6 +52,7 @@ class Cash(BaseAsset):
         self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
         self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
         self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
+        self.tdv_interest: TDimVariable = create_tdv("interest")
         self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
         self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
 
@@ -83,13 +85,15 @@ class Cash(BaseAsset):
 
         """
         t = self.time
+        self._interest = self._nominal * interest_rate
         if interest_treatment == "cash_flow":
-            self._cash_flow = self._nominal * interest_rate
+            self._cash_flow = self._interest
         else:
-            self._nominal = self._nominal * (1 + interest_rate)
+            self._nominal += self._interest
 
         self.tdv_market_value_bd[t] = self._nominal
         self.tdv_cash_flow[t] = self._cash_flow
+        self.tdv_interest[t] = self._interest
 
     def adjust_nominal(self, amount: float) -> None:
         """
@@ -151,8 +155,13 @@ class Cash(BaseAsset):
 
     @property
     def cash_flow(self) -> float:
-        """float: Cash flow in period"""
+        """float: Current-period cash flow"""
         return self._cash_flow
+
+    @property
+    def interest(self) -> float:
+        """float: Current-period interest"""
+        return self._interest
 
     @property
     def purchase_amount(self) -> float:

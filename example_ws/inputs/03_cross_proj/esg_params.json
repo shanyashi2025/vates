@@ -1,48 +1,51 @@
 {
-  "yield_curves": {
-    "variable_default_attribute": {
-      "rates": {"measure": "PRICE", "term": "1-50", "term_type": "Y", "interp_method": "Geometric"}
+    "yield_curves": {
+        "variable_default_attribute": {
+            "rates": {"measure": "PRICE", "term": "1-50", "term_type": "Y", "interp_method": "Geometric"}
+        },
+        "instruments": [
+            {"curve_id": "cny_rf", "economy": "CNY", "class": "ZCB"},
+            {"curve_id": "gby_60d_ma", "economy": "CNY", "class": "GBY_60D_MA", "rates": {"term": "1-40"}}
+        ]
     },
-    "instruments": [
-      {"curve_id": "cny_rf", "economy": "CNY", "class": "ZCB"},
-      {"curve_id": "gby_60d_ma", "economy": "CNY", "class": "GBY_60D_MA", "rates": {"term": "1-40"}}
-    ]
-  },
-"spreads": {
-    "variable_default_attribute": {
-      "spread_add": {"measure": "SPREAD_BP", "divby": 10000},
-      "spread_propn": {"measure": "SPREAD_PROPN_PC", "divby": 100}
+    "spreads": {
+        "variable_default_attribute": {
+            "spread_add": {"measure": "SPREAD_BP", "divby": 10000},
+            "spread_propn": {"measure": "SPREAD_PROPN_PC", "divby": 100}
+        },
+        "instruments": [
+            {"spread_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "spread_propn": {"fixed_value": 0}},
+            {"spread_id": "AA", "economy": "CNY", "class": "RATING_AA", "spread_propn": {"fixed_value": 0}}
+        ]
     },
-    "instruments": [
-      {"spread_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "spread_propn": {"fixed_value": 0}},
-      {"spread_id": "AA", "economy": "CNY", "class": "RATING_AA", "spread_propn": {"fixed_value": 0}}
-    ]
-  },
-  "default_risks": {
-    "variable_default_attribute": {
-      "MPD": {"measure": "MPD_PC", "divby": 100, "compound_freq": "monthly"},
-      "LGD": {"measure": "LGD_PC", "divby": 100},
-      "pd_affects_decrement": {"measure": "NOT_USED"}
+    "default_risks": {
+        "variable_default_attribute": {
+            "MPD": {"measure": "MPD_PC", "divby": 100, "compound_freq": "monthly"},
+            "LGD": {"measure": "LGD_PC", "divby": 100}
+        },
+        "instruments": [
+            {"default_risk_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "is_affect_decrement": true,
+                "exposure_kind": "amortized_cost"
+            },
+            {"default_risk_id": "AA", "economy": "CNY", "class": "RATING_AA", "is_affect_decrement": true,
+                "exposure_kind":  "amortized_cost"
+            }
+        ]
     },
-    "instruments": [
-      {"default_risk_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "pd_affects_decrement": {"fixed_value": true}},
-      {"default_risk_id": "AA", "economy": "CNY", "class": "RATING_AA", "pd_affects_decrement": {"fixed_value": true}}
-    ]
-  },
-  "equity_indices": {
-    "variable_default_attribute": {
-      "total_return_index": {"measure": "TOT_RET_IDX"},
-      "price_return_index": {"measure": "PRI_RET_IDX"}
+    "equity_indices": {
+        "variable_default_attribute": {
+            "total_return_index": {"measure": "TOT_RET_IDX"},
+            "price_return_index": {"measure": "PRI_RET_IDX"}
+        },
+        "instruments": [
+            {"index_id": "cny_equity", "economy": "CNY", "class": "EQUITY"},
+            {"index_id": "cny_private_equity", "economy": "CNY", "class": "PE"}
+        ]
     },
-    "instruments": [
-      {"index_id": "cny_equity", "economy": "CNY", "class": "EQUITY"},
-      {"index_id": "cny_private_equity", "economy": "CNY", "class": "PE"}
-    ]
-  },
-  "currencies": {
-    "instruments": [
-      {"currency_id": "cny", "economy": "CNY", "class": "EXCHANGE_RATE"}
-    ]
-  }
+    "currencies": {
+        "instruments": [
+            {"currency_id": "cny", "economy": "CNY", "class": "EXCHANGE_RATE"}
+        ]
+    }
 }
 

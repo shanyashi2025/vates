@@ -91,8 +91,7 @@ High-level Asset–Liability Management building blocks that plug into the proje
   Distinguishes *profile* (to-be-purchased) vs *existing* assets. 
   `create_asset(cls_or_name, build_pipeline, ...)` is the factory: plain classes construct directly,
   while `Bond`/`EquityOption` route through a **builder** (`vates/alm/assets/builders/`).
-  A builder performs a named `build_pipeline` of calibration steps (e.g. `derive_coupon_rate`, 
-  `calculate_amortization_rate`, `calibrate_extra_spread`, `calculate_market_price`, `risk_neutralize`) 
+  A builder performs a named `build_pipeline` of calibration steps (e.g. `derive_coupon_rate`, `risk_neutralize`) 
   then validates required prices/spreads before constructing the asset.
 - **`funds/`** — `FundConstituents` and `asset_rebalancing`.
 - **`liabs/`** — liability base class (`BaseLiability`) and `ExternalLiability` for liabilities calculated externally.

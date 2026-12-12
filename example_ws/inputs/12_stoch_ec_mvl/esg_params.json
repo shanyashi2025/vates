@@ -1,31 +1,31 @@
 {
-  "yield_curves": {
-    "variable_default_attribute": {
-      "rates": {"measure": "PRICE", "term": "1;2;3;5;7;10;20;30;50", "term_type": "Y", "interp_method": "Geometric"}
+    "yield_curves": {
+        "variable_default_attribute": {
+            "rates": {"measure": "PRICE", "term": "1;2;3;5;7;10;20;30;50", "term_type": "Y", "interp_method": "Geometric"}
+        },
+        "instruments": [
+            {"curve_id": "cny_rf", "economy": "CNY", "class": "ZCB"}
+        ]
     },
-    "instruments": [
-      {"curve_id": "cny_rf", "economy": "CNY", "class": "ZCB"}
-    ]
-  },
-  "spreads": {
-    "instruments": []
-  },
-  "default_risks": {
-    "instruments": []
-  },
-  "equity_indices": {
-    "variable_default_attribute": {
-      "total_return_index": {"measure": "RET_IDX"},
-      "price_return_index": {"measure": "RET_IDX"}
+    "spreads": {
+        "instruments": []
     },
-    "instruments": [
-      {"index_id": "cny_equity", "economy": "CNY", "class": "EQUITY"}
-    ]
-  },
-  "currencies": {
-    "instruments": [
-      {"currency_id": "cny", "economy": "CNY", "class": "EXCHANGE_RATE"}
-    ]
-  }
+    "default_risks": {
+        "instruments": []
+    },
+    "equity_indices": {
+        "variable_default_attribute": {
+            "total_return_index": {"measure": "RET_IDX"},
+            "price_return_index": {"measure": "RET_IDX"}
+        },
+        "instruments": [
+            {"index_id": "cny_equity", "economy": "CNY", "class": "EQUITY"}
+        ]
+    },
+    "currencies": {
+        "instruments": [
+            {"currency_id": "cny", "economy": "CNY", "class": "EXCHANGE_RATE"}
+        ]
+    }
 }
 

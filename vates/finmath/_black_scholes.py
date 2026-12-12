@@ -1,6 +1,16 @@
 import math
-from vates.finmath.enums import CallPut
+from dataclasses import dataclass
+from typing import Literal
 from vates.utils import class_lazy_property
+
+
+@dataclass(slots=True, frozen=True)
+class Greeks:
+    delta: float  # `dP/dS`
+    gamma: float  # `d2P/dS2`
+    theta: float  # `dP/dt`
+    vega: float  # `dP/dSigma`
+    rho: float  # `dP/dr`
 
 
 class BlackScholesCalculator:
@@ -17,13 +27,13 @@ class BlackScholesCalculator:
             raise ImportError("Need to install 'scipy' library (`pip install scipy`).") from None
 
     @classmethod
-    def price(cls, *, call_put: CallPut | str, s: float, k: float, r: float, q: float = 0.0, sigma: float, tau: float
-              ) -> float:
+    def price(cls, *, call_put: Literal["call", "put"], s: float, k: float, r: float, q: float = 0.0,
+              sigma: float, tau: float) -> float:
         """
         Calculate Black-Scholes price.
 
         Args:
-            call_put (CallPut): Call or put option.
+            call_put (Literal["call", "put"]): Call or put option.
             s (float): Stock price.
             k (float): Strike price.
             r (float): Risk-free interest rate (continuously compounded).
@@ -34,13 +44,11 @@ class BlackScholesCalculator:
         Returns:
             float: Option price.
         """
-        call_put = CallPut(call_put.upper()) if isinstance(call_put, str) else call_put
-
         if tau < 0:
             raise ValueError(f'{tau=}, must be non-negative.')
 
         if tau < 1e-10:
-            return max(s - k, 0.0) if call_put == CallPut.CALL else max(k - s, 0.0)
+            return max(s - k, 0.0) if call_put.lower() == "call" else max(k - s, 0.0)
 
         f = s * math.exp((r - q) * tau)  # forward price: `F = S * exp((r - q) * t)`
         vol_tau = sigma * math.sqrt(tau)  # volatility over tau
@@ -49,19 +57,19 @@ class BlackScholesCalculator:
         nd1, nd2 = cls.norm.cdf(d1), cls.norm.cdf(d2)
         z = math.exp(-r * tau)
 
-        if call_put == CallPut.CALL:
+        if call_put.lower() == "call":
             return z * (f * nd1 - k * nd2)
         else:
             return z * (k * (1 - nd2) - f * (1 - nd1))
 
     @classmethod
-    def greeks(cls, *, call_put: CallPut | str, s: float, k: float, r: float, q: float = 0.0, sigma: float, tau: float
-               ) -> dict[str, float]:
+    def greeks(cls, *, call_put: Literal["call", "put"], s: float, k: float, r: float, q: float = 0.0,
+               sigma: float, tau: float) -> Greeks:
         """
         Calculate Black-Scholes Greeks.
 
         Args:
-            call_put (CallPut): Call or put option.
+            call_put (Literal["call", "put"]): Call or put option.
             s (float): Stock price.
             k (float): Strike price.
             r (float): Risk-free interest rate (continuously compounded).
@@ -70,11 +78,10 @@ class BlackScholesCalculator:
             tau (float): Time to expiration in years, i.e. `T - t`.
 
         Returns:
-            dict[str, float]: Dictionary of greeks.
+            Greeks: Greeks object
         """
-        call_put = CallPut(call_put.upper()) if isinstance(call_put, str) else call_put
         if tau < 0: raise ValueError(f'{tau=}, must be non-negative.')
-        if tau < 1e-10: return {'delta': 0, 'gamma': 0, 'theta': 0, 'vega': 0, 'rho': 0, }
+        if tau < 1e-10: return Greeks(delta=0, gamma=0, theta=0, vega=0, rho=0)
 
         f = s * math.exp((r - q) * tau)  # forward price: `F = S * exp((r - q) * t)`
         vol_tau = sigma * math.sqrt(tau)  # volatility over tau
@@ -84,36 +91,30 @@ class BlackScholesCalculator:
         pdf_d1 = cls.norm.pdf(d1)
         z, zq = math.exp(-r * tau), math.exp(-q * tau)
 
-        if call_put == CallPut.CALL:
+        if call_put.lower() == "call":
             delta = zq * nd1  # `exp(-q * tau) * N(d1)`
             theta = -0.5 * z * f * sigma * pdf_d1 / math.sqrt(tau) + z * (q * f * nd1 - r * k * nd2)
-            # `-0.5 * exp(-q * tau) * S * sgima * N'(d1) / sqrt(tau) + q * exp(-q * tau) * S * N(d1) - r * exp(-r * tau) * K * N(d2)`
+            # `-0.5 * exp(-q * tau) * S * sigma * N'(d1) / sqrt(tau) + q * exp(-q * tau) * S * N(d1) - r * exp(-r * tau) * K * N(d2)`
             rho = z * k * tau * nd2  # `exp(-r * tau) * K * tau * N(d2)
         else:
             delta = zq * (nd1 - 1)  # `-exp(-q * tau) * N(-d1)`
             theta = -0.5 * z * f * sigma * pdf_d1 / math.sqrt(tau) + z * (q * f * (nd1 - 1) - r * k * (nd2 - 1))
-            # `-0.5 * exp(-q * tau) * S * sgima * N'(d1) / sqrt(tau) - q * exp(-q * tau) * S * N(-d1) + r * exp(-r * tau) * K * N(-d2)`
+            # `-0.5 * exp(-q * tau) * S * sigma * N'(d1) / sqrt(tau) - q * exp(-q * tau) * S * N(-d1) + r * exp(-r * tau) * K * N(-d2)`
             rho = z * k * tau * (nd2 - 1)  # `-exp(-r * tau) * K * tau * N(-d2)
 
         gamma = zq * pdf_d1 / s / vol_tau  # `exp(-q * tau) * N'(d1) / (S * sigma * sqrt(tau))`
         vega = z * f * math.sqrt(tau) * pdf_d1  # `exp(-q * tau) * S * sqrt(tau) * N'(d1)`
 
-        return {
-            'delta': float(delta),  # `dP/dS`
-            'gamma': float(gamma),  # `d2P/dS2`
-            'theta': float(theta),  # `dP/dt`
-            'vega': float(vega),  # `dP/dSigma`
-            'rho': float(rho),  # `dP/dr`
-        }
+        return Greeks(delta=delta, gamma=gamma, theta=theta, vega=vega, rho=rho,)
 
     @classmethod
-    def _price_and_vega(cls, *, call_put: CallPut | str, s: float, k: float, r: float, q: float, sigma: float, tau: float
-                        ) -> tuple[float, float]:
+    def _price_and_vega(cls, *, call_put: Literal["call", "put"], s: float, k: float, r: float, q: float,
+                        sigma: float, tau: float) -> tuple[float, float]:
         """
         Calculate Black-Scholes price and vega.
 
         Args:
-            call_put (CallPut): Call or put option.
+            call_put (Literal["call", "put"]): Call or put option.
             s (float): Stock price.
             k (float): Strike price.
             r (float): Risk-free interest rate (continuously compounded).
@@ -124,12 +125,11 @@ class BlackScholesCalculator:
         Returns:
             tuple[float, float]: Price and vega (`dPrice/dSigma`).
         """
-        call_put = CallPut(call_put.upper()) if isinstance(call_put, str) else call_put
         if tau < 0:
             raise ValueError(f'{tau=}, must be non-negative.')
 
         if tau < 1e-10:
-            return max(s - k, 0.0) if call_put == CallPut.CALL else max(k - s, 0.0), 0.0
+            return max(s - k, 0.0) if call_put.lower() == "call" else max(k - s, 0.0), 0.0
 
         f = s * math.exp((r - q) * tau)  # forward price: `F = S * exp((r - q) * t)`
         vol_tau = sigma * math.sqrt(tau)  # volatility over tau
@@ -138,7 +138,7 @@ class BlackScholesCalculator:
         nd1, nd2 = cls.norm.cdf(d1), cls.norm.cdf(d2)
         z = math.exp(-r * tau)
 
-        if call_put == CallPut.CALL:
+        if call_put.lower() == "call":
             price = z * (f * nd1 - k * nd2)
         else:
             price = z * (k * (1 - nd2) - f * (1 - nd1))
@@ -148,8 +148,9 @@ class BlackScholesCalculator:
         return price, vega
 
     @classmethod
-    def implied_volatility(cls, *, call_put: CallPut | str, price: float, s: float, k: float, r: float, q: float = 0.0,
-                           tau: float, initial_guess: float = 0.2, tol: float = 1e-10, maxiter: int = 100) -> float:
+    def implied_volatility(cls, *, call_put: Literal["call", "put"], price: float, s: float, k: float, r: float,
+                           q: float = 0.0, tau: float, initial_guess: float = 0.2, tol: float = 1e-10,
+                           max_iter: int = 100) -> float:
         """
         Solve Black-Scholes implied volatility (sigma).
 
@@ -159,7 +160,7 @@ class BlackScholesCalculator:
           3) If NR fails to converge (or vega too small), fall back to bisection.
 
         Args:
-            call_put (CallPut): Call or put option.
+            call_put (Literal["call", "put"]): Call or put option.
             price (float): Option price.
             s (float): Stock price.
             k (float): Strike price.
@@ -168,17 +169,16 @@ class BlackScholesCalculator:
             tau (float): Time to expiration in years, i.e. `T - t`.
             initial_guess (float): Initial guess for sigma (default 0.2)
             tol (float): Convergence tolerance on sigma (absolute)
-            maxiter (int): Maximum NR iterations before switching to bisection
+            max_iter (int): Maximum NR iterations before switching to bisection
 
         Returns:
             float: Implied volatility.
         """
-        call_put = CallPut(call_put.upper()) if isinstance(call_put, str) else call_put
         _price_and_vega = BlackScholesCalculator._price_and_vega
         # --- handle immediate expiry ---
         if tau <= 1e-12:
             # At expiry price must equal intrinsic (discounting irrelevant since tau ~ 0)
-            intrinsic = max(s - k, 0.0) if call_put == CallPut.CALL else max(k - s, 0.0)
+            intrinsic = max(s - k, 0.0) if call_put.lower() == "call" else max(k - s, 0.0)
             # For numerical robustness allow tiny tolerance
             if abs(price - intrinsic) <= 1e-12:
                 return 0.0
@@ -188,7 +188,7 @@ class BlackScholesCalculator:
         disc = math.exp(-r * tau)
         f = s * math.exp((r - q) * tau)
 
-        if call_put == CallPut.CALL:
+        if call_put.lower() == "call":
             lower_bound = max(0.0, disc * (f - k))  # = exp(-rτ) * max(F - K, 0)
             upper_bound = disc * f  # = S * exp(-qτ)
         else:
@@ -206,7 +206,7 @@ class BlackScholesCalculator:
 
         # --- Newton-Raphson ---
         sigma = max(1e-12, initial_guess)
-        for i in range(maxiter):
+        for i in range(max_iter):
             p, v = _price_and_vega(call_put=call_put, s=s, k=k, r=r, q=q, sigma=sigma, tau=tau)
             diff = p - price
             if abs(diff) < 1e-12:

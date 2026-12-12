@@ -7,14 +7,13 @@ from vates.finmath.rate_conversion import (
 )
 from vates.finmath.rate_extrapolation import extrapolate_interest_rates
 from vates.finmath.rate_interpolation import interpolate_interest_rates
-from vates.finmath._black_scholes import BlackScholesCalculator
+from vates.finmath._black_scholes import BlackScholesCalculator, Greeks
 from vates.finmath.qf import (
     multivariate_standard_normal,
     validate_corr_matrix,
     geometric_brownian_motion,
     search_efficient_frontier,
 )
-from vates.finmath.enums import CallPut, LongShort
 
 
 __all__ = [
@@ -26,12 +25,10 @@ __all__ = [
     'extrapolate_interest_rates',
     'interpolate_interest_rates',
     'BlackScholesCalculator',
+    'Greeks',
     'multivariate_standard_normal',
     'validate_corr_matrix',
     'geometric_brownian_motion',
     'search_efficient_frontier',
-    # Enums
-    'CallPut',
-    'LongShort'
 
 ]
