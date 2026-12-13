@@ -7,7 +7,7 @@ from typing import Self, Literal
 from vates._core import ProjModelEngine, time_synchronized
 from vates.finmath import BlackScholesCalculator
 from vates.alm.econs import Currency, EquityIndex, YieldCurve
-from vates.alm.assets.derivatives import EquityOption
+from vates.alm.assets.equity_option import EquityOption
 
 
 @time_synchronized("model_engine")
@@ -24,7 +24,6 @@ class EquityOptionBuilder:
         model_engine: ProjModelEngine,
         asset_id: str,
         currency: Currency,
-        is_profile: bool,
         call_put: Literal["call", "put"],
         exercise_date: pd.Period,
         qty: float,
@@ -48,7 +47,6 @@ class EquityOptionBuilder:
             asset_id (str): Asset identifier.
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
             currency (Currency): Asset currency.
-            is_profile (bool): Ture if profile asset, False if existing asset.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             call_put (Literal["call", "put"]): Call or put option.
             exercise_date (pd.Period): Option exercise date.
@@ -67,7 +65,6 @@ class EquityOptionBuilder:
         self.asset_id: str = asset_id
         self.attr_aliases: Mapping[str, str] | None = attr_aliases
         self.currency: Currency = currency
-        self.is_profile: bool = is_profile
         self.entry_date: pd.Period | None = entry_date
         self.call_put: Literal["call", "put"] = call_put
         self.exercise_date: pd.Period = exercise_date
@@ -78,7 +75,8 @@ class EquityOptionBuilder:
         self.index_return_kind: Literal["total", "price"] = index_return_kind
         self.rf_curve: YieldCurve = risk_free_yield_curve
         self.q: float = q
-        if self.os_term_m <= 0: raise ValueError(f'Equity option {self.asset_id} has already expired, can not be built.')
+        if self.os_term_m <= 0:
+            raise ValueError(f"'{self.asset_id}': has already expired, can not be built.")
 
         self.price: float | None = price
         self.volatility: float | None = volatility
@@ -94,7 +92,7 @@ class EquityOptionBuilder:
         """
         volatility = self.volatility
         if volatility is None or math.isnan(volatility):
-            raise ValueError('volatility is not yet set.')
+            raise ValueError(f"'{self.asset_id}': volatility is not yet set.")
         self.price = BlackScholesCalculator.price(
             call_put=self.call_put, s=self.stock_price, k=self.strike_price,
             r=math.log(1 + self.rf_curve.spot[self.os_term_m]),
@@ -105,7 +103,7 @@ class EquityOptionBuilder:
     def build(self, pipeline: list[str] | None = None) -> EquityOption:
         pipeline = pipeline or []
         if not isinstance(pipeline, list):
-            raise TypeError(f"Invalid type of pipeline {type(pipeline)}, expected 'list'")
+            raise TypeError(f"'{self.asset_id}': invalid type of pipeline {type(pipeline)}, expected 'list'")
 
         for step in pipeline:
             name = step.lower()
@@ -114,14 +112,14 @@ class EquityOptionBuilder:
             else:
                 warnings.warn(f"{type(self).__name__}: '{name}' is ignored as no method matches.")
 
-        if self.price is None or math.isnan(self.price): raise ValueError("price is not yet set.")
+        if self.price is None or math.isnan(self.price):
+            raise ValueError(f"'{self.asset_id}': price is not yet set.")
 
         return EquityOption(
             model_engine=self.model_engine,
             asset_id=self.asset_id,
             attr_aliases=self.attr_aliases,
             currency=self.currency,
-            is_profile=self.is_profile,
             entry_date=self.entry_date,
             call_put=self.call_put,
             exercise_date=self.exercise_date,

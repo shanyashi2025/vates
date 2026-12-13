@@ -23,10 +23,10 @@
             "LGD": {"measure": "LGD_PC", "divby": 100}
         },
         "instruments": [
-            {"default_risk_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "is_affect_decrement": true,
+            {"risk_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "is_affect_decrement": true,
                 "exposure_kind": "amortized_cost"
             },
-            {"default_risk_id": "AA", "economy": "CNY", "class": "RATING_AA", "is_affect_decrement": true,
+            {"risk_id": "AA", "economy": "CNY", "class": "RATING_AA", "is_affect_decrement": true,
                 "exposure_kind":  "amortized_cost"
             }
         ]

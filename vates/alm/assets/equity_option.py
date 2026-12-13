@@ -28,7 +28,7 @@ class EquityOption(BaseAsset):
         volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
         q (float): Dividend yield assumption (continuously compounded).
     """
-    __slots__ = ('_qty', '_call_put', '_exercise_date', '_price', '_stock_price', '_strike_price', '_equity_index', '_n_clone',
+    __slots__ = ('_qty', '_call_put', '_exercise_date', '_price', '_stock_price', '_strike_price', '_equity_index',
                  '_index_return_kind', '_rf_curve', '_volatility', '_cash_flow', '_payoff', '_purchase_amount', '_sale_proceeds',
                  'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_payoff', 'tdv_stock_price', 'tdv_price',
                  'tdv_volatility', 'tdv_q', 'q',
@@ -49,7 +49,6 @@ class EquityOption(BaseAsset):
         q: float = 0.0,
         model_engine: ProjModelEngine | None = None,
         asset_id: str = "",
-        is_profile: bool = False,
         qty: float = 1.0,
         currency: Currency | None = None,
         attr_aliases: Mapping[str, str] | None = None,
@@ -61,7 +60,6 @@ class EquityOption(BaseAsset):
 
         Args:
             asset_id (str): Asset identifier.
-            is_profile (bool): Ture if profile asset, False if existing asset.
             qty (float): Number of units, +ve/-ve represents long/short position.
             currency (Currency): Asset currency.
             call_put (Literal["call", "put"]): Call or put option.
@@ -79,8 +77,8 @@ class EquityOption(BaseAsset):
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             require_validation (bool): True to perform initial validation.
         """
-        super().__init__(model_engine=model_engine, asset_id=asset_id, is_profile=is_profile,
-                         entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
+        super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
+                         attr_aliases=attr_aliases, **kwargs)
         self._qty: float = qty
         self._call_put: Literal["call", "put"] = call_put.lower()
         self._exercise_date: pd.Period = exercise_date
@@ -94,7 +92,6 @@ class EquityOption(BaseAsset):
         self._payoff: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
-        self._n_clone: int = 0
 
         if volatility is None or math.isnan(volatility):
             volatility = BlackScholesCalculator.implied_volatility(
@@ -155,7 +152,7 @@ class EquityOption(BaseAsset):
     def _r(self) -> float:
         return math.log(1 + self._rf_curve.spot[self.os_term_m])
 
-    @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
+    @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
     def roll_forward(self, volatility: float | None = None, q: float | None = None, **kwargs) -> None:
         """
         Roll the equity option asset forward one period.
@@ -191,11 +188,14 @@ class EquityOption(BaseAsset):
 
         self._cash_flow = self._payoff
         self.tdv_qty_bd[t] = self._qty
+        self.tdv_qty_ad[t] = self._qty
         self.tdv_stock_price[t] = self._stock_price
         self.tdv_volatility[t] = self.volatility
         self.tdv_q[t] = self.q
         self.tdv_price[t] = self._price
-        self.tdv_market_value_bd[t] = self._price * self._qty
+        market_value = self._price * self._qty
+        self.tdv_market_value_bd[t] = market_value
+        self.tdv_market_value_ad[t] = market_value
         self.tdv_cash_flow[t] = self._cash_flow
         self.tdv_payoff[t] = self._payoff
 
@@ -212,7 +212,7 @@ class EquityOption(BaseAsset):
             q=self.q, sigma=self.volatility, tau=self.os_term_m / 12
         )
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
+    @transition(require_all=AssetPhase.ROLLED)
     def buy_proportion(self, *args, **kwargs) -> None:
         """
         Not allowed for equity option. Raises NotImplementedError.
@@ -220,9 +220,9 @@ class EquityOption(BaseAsset):
         Raises:
             NotImplementedError: Always.
         """
-        raise NotImplementedError("Can not buy equity option by scaling existing instance.")
+        GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
+    @transition(require_all=AssetPhase.ROLLED)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the equity option asset.
@@ -233,67 +233,38 @@ class EquityOption(BaseAsset):
         Raises:
             ValueError: If propn is negative.
         """
-        if not self.is_alive("eop"):
+        if not self.is_alive("eop") or math.isclose(proportion, 0):
             return
-        if not (0 < proportion <= 1):
-            warnings.warn(f"Buying proportion {proportion:.4f} of an existing equity option '{self._asset_id}', "
-                          f"normally expected: 0 < proportion <=1.")
+        if proportion < 0:
+            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            return
+        if proportion > 1:
+            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            return
         qty = self._qty * proportion
         self._qty -= qty
         self._sale_proceeds += self._price * qty
+        t = self.time
+        self.tdv_qty_ad[t] = self._qty
+        self.tdv_market_value_ad[t] = self.market_value
+        self.tdv_sale_proceeds[t] = self._sale_proceeds
 
-    @transition(require_all=AssetPhase.PROFILE)
-    def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self | None:
+    def buy_profile(self, scale: float) -> Self | None:
         """
         Scale the equity option profile by a factor, positive/negative scale represents long/short.
 
         Args:
             scale (float): Scaling factor.
-            new_asset_id (str): Asset id for new asset.
         """
-        if not self.is_alive("eop"):
+        if not self.is_alive("eop") or math.isclose(scale, 0):
             return None
-        if not self._is_profile:
-            raise ValueError("This equity option object is not a profile.")
-
-        if new_asset_id is None:
-            new_asset_id = self.asset_id + ("" if self._n_clone == 0 else f"_{self._n_clone}")
-
-        qty = self._qty * scale
-
-        clone = self.__class__(
-            qty=qty,
-            call_put=self._call_put,
-            exercise_date=self._exercise_date,
-            price=self._price,
-            stock_price=self._stock_price,
-            strike_price=self._strike_price,
-            equity_index=self._equity_index,
-            index_return_kind=self._index_return_kind,
-            risk_free_yield_curve=self._rf_curve,
-            volatility=self.volatility,
-            model_engine=self._model_ref(),
-            asset_id=new_asset_id,
-            is_profile=False,
-            currency=self._currency,
-            attr_aliases=self._attr_aliases,
-            entry_date=self.period,
-        )
-        self._copy_dynamic_attrs_to(clone)
-        clone._purchase_amount = clone._price * qty
-        self._n_clone += 1
-        return clone
-
-    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.FINALIZED)
-    def finalize_period(self, **kwargs) -> None:
-        """
-        Update the equity option asset after dealing.
-        """
-        t = self.time
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_market_value_ad[t] = self.market_value
-        self.tdv_purchase_amount[t] = self._purchase_amount
-        self.tdv_sale_proceeds[t] = self._sale_proceeds
+        if scale < 0:
+            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            return None
+        self._qty *= scale
+        self._purchase_amount = self._price * self._qty
+        self.tdv_purchase_amount[self.time] = self._purchase_amount
+        return self
 
     @property
     def price(self) -> float:

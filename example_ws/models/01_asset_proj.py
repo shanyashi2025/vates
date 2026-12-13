@@ -74,7 +74,6 @@ def asset_model(start_year: int, start_month: int, end_year: int, scenario: str,
                     asset.roll_forward(interest_rate=ret)
                 else:
                     asset.roll_forward()
-                asset.finalize_period()
 
     model.run()
     # print(json.dumps(model.runlog, indent=4), "\n")

@@ -1,11 +1,10 @@
 import math
 import pandas as pd
-import warnings
 from collections.abc import Mapping
 from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
-from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
+from vates.global_conf import GLOBAL_CHECK_MODE
 from vates.utils import transition, maybe_raise_on_compare
 from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
@@ -30,7 +29,7 @@ class Bond(BaseAsset):
     """
     __slots__ = ('_qty', '_params', '_market_price', '_amortized_price', '_yield_curve', 'extra_spread',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest',
-                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer', '_n_clone',
+                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer',
                  'tdv_qty_default', 'tdv_qty_maturity', 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_extra_spread',
                  'tdv_coupon', 'tdv_principal', 'tdv_recovery', 'tdv_credit_loss', 'tdv_interest', 'tdv_market_price',
                  'tdv_amortized_price', 'tdv_market_value_bd', 'tdv_amortized_cost_bd', 'tdv_market_value_ad',
@@ -53,8 +52,7 @@ class Bond(BaseAsset):
         attr_aliases: Mapping[str, str] | None = None,
         model_engine: ProjModelEngine | None = None,
         asset_id: str = "",
-        is_profile: bool = False,
-        qty: float = 1.0,
+         qty: float = 1.0,
         currency: Currency | None = None,
         bond_cash_flow: BondCashFlow | None = None,
         default_risk: DefaultRisk | DefaultRiskParams | None = None,
@@ -66,7 +64,6 @@ class Bond(BaseAsset):
 
         Args:
             asset_id (str): Asset identifier.
-            is_profile (bool): Ture if profile asset, False if existing asset.
             qty (float): Number of units.
             currency (Currency): Asset currency.
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
@@ -83,17 +80,12 @@ class Bond(BaseAsset):
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
         """
-        super().__init__(model_engine=model_engine, asset_id=asset_id, is_profile=is_profile,
-                         entry_date=entry_date, currency=currency, attr_aliases=attr_aliases, **kwargs)
+        super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
+                         attr_aliases=attr_aliases, **kwargs)
         self._qty: float = qty
-        self._params: BondParameters = BondParameters(
-            issue_date=issue_date,
-            maturity_date=maturity_date,
-            coupon_rate=coupon_rate,
-            coupon_frequency=coupon_frequency,
-            face_value=face_value,
-            issue_price=issue_price,
-        )
+        self._params: BondParameters = BondParameters(issue_date=issue_date, maturity_date=maturity_date,
+                                                      coupon_rate=coupon_rate, coupon_frequency=coupon_frequency,
+                                                      face_value=face_value, issue_price=issue_price)
         self._market_price: float = market_price
         self._amortized_price: float = amortized_price
         self._yield_curve: YieldCurve = yield_curve
@@ -106,7 +98,6 @@ class Bond(BaseAsset):
         self._interest: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
-        self._n_clone: int = 0
 
         # Compose with specialized components
         self._cash_flow_gen = BondCashFlowGenerator(bond_params=self._params, bond_cash_flow=bond_cash_flow)
@@ -121,17 +112,10 @@ class Bond(BaseAsset):
             calc_price = self._pricer.calculate_price(self.period, discount_rate=self._yield_curve.spot + extra_spread,
                                                       discount_rate_kind="spot")
             if not math.isclose(self._market_price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                msg = (f"Bond {asset_id}: market_price {self._market_price:.4f} != calculated {calc_price:.4f} "
-                       f"(extra_spread={extra_spread:.6f}).")
-                if GLOBAL_CHECK_MODE == CheckMode.ERROR:
-                    raise ValueError(msg)
-                warnings.warn(msg)
+                GLOBAL_CHECK_MODE.emit(
+                    f"Bond {asset_id}: market_price {self._market_price:.4f} != calculated {calc_price:.4f} "
+                    f"(extra_spread={extra_spread:.6f}).")
         self.extra_spread: float = extra_spread
-
-        # validate profile price
-        if is_profile and not math.isclose(self._amortized_price, self._market_price, rel_tol=1e-6, abs_tol=1e-8):
-            ValueError(f"Profile bond {self.asset_id}: amortized_price={self._amortized_price:.4f} != "
-                       f"market_price={self._market_price:.4f}")
 
         # Initialize TDepVariable
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='bond')
@@ -250,7 +234,7 @@ class Bond(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.FINALIZED, require_offset=-1, require_not=AssetPhase.ROLLED, mark=AssetPhase.ROLLED)
+    @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
     def roll_forward(self, *, extra_spread: float | None = None, **kwargs) -> None:
         """
         Roll the bond forward one period, updating quantity, prices, and cash flows.
@@ -293,7 +277,8 @@ class Bond(BaseAsset):
             elif ead_kind == "cash_flow":
                 ead = coupon + principal
             else:
-                warnings.warn(f"Unknown EAD kind: '{ead_kind}', expected ('amortized_cost', 'cash_flow').")
+                GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: unknown EAD kind '{ead_kind}', "
+                                       f"expected ('amortized_cost', 'cash_flow').")
                 ead = 0
 
         self._coupon = (1 - mpd) * coupon * qty_st
@@ -316,11 +301,16 @@ class Bond(BaseAsset):
         self.tdv_extra_spread[t] = self.extra_spread
         self.tdv_market_price[t] = self._market_price
         self.tdv_amortized_price[t] = self._amortized_price
-        self.tdv_qty_bd[t] = self._qty
         self.tdv_qty_default[t] = qty_default
         self.tdv_qty_maturity[t] = qty_maturity
-        self.tdv_market_value_bd[t] = self._market_price * self._qty
-        self.tdv_amortized_cost_bd[t] = self._amortized_price * self._qty
+        self.tdv_qty_bd[t] = self._qty
+        self.tdv_qty_ad[t] = self._qty
+        market_value = self._market_price * self._qty
+        self.tdv_market_value_bd[t] = market_value
+        self.tdv_market_value_ad[t] = market_value
+        amortized_cost = self._amortized_price * self._qty
+        self.tdv_amortized_cost_bd[t] = amortized_cost
+        self.tdv_amortized_cost_ad[t] = amortized_cost
         self.tdv_coupon[t] = self._coupon
         self.tdv_principal[t] = self._principal
         self.tdv_recovery[t] = self._recovery
@@ -372,9 +362,9 @@ class Bond(BaseAsset):
         Raises:
             NotImplementedError: Always.
         """
-        raise NotImplementedError("Cannot buy bond by scaling existing instance.")
+        GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
 
-    @transition(require_all=AssetPhase.ROLLED, require_not=AssetPhase.FINALIZED)
+    @transition(require_all=AssetPhase.ROLLED)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of existing bonds.
@@ -385,63 +375,50 @@ class Bond(BaseAsset):
         Raises:
             ValueError: If propn is negative.
         """
-        if not self.is_alive("eop"):
+        if not self.is_alive("eop") or math.isclose(proportion, 0):
             return
-        if proportion < 0: raise ValueError(f"{proportion=:.6f}: can not sell negative proportion of existing bonds.")
-        if proportion > 1: raise ValueError(f"{proportion=:.6f}: can not sell >100% proportion of existing bonds.")
+        if proportion < 0:
+            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            return
+        if proportion > 1:
+            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            return
         qty = self._qty * proportion
         self._qty -= qty
         self._sale_proceeds += self._market_price * qty
+        t = self.time
+        self.tdv_qty_ad[t] = self._qty
+        self.tdv_market_value_ad[t] = self.market_value
+        self.tdv_amortized_cost_ad[t] = self.amortized_cost
+        self.tdv_sale_proceeds[t] = self._sale_proceeds
 
-    @transition(require_all=AssetPhase.PROFILE)
-    def buy_profile(self, scale: float, *, new_asset_id: str | None = None) -> Self | None:
+    def buy_profile(self, scale: float) -> Self | None:
         """
         Scale the bond profile by a factor.
 
         Args:
             scale (float): Scaling factor.
-            new_asset_id (str): Asset id for new asset.
 
         Raises:
             ValueError: If scale is negative.
         """
-        if not self.is_alive("eop"):
+        if not self.is_alive("eop") or math.isclose(scale, 0):
             return None
-        if not self._is_profile:
-            raise ValueError("This bond object is not a profile.")
         if scale < 0:
-            raise ValueError("Can not scale bond profile by a negative number.")
-
-        if new_asset_id is None:
-            new_asset_id = self.asset_id + ("" if self._n_clone == 0 else f"_{self._n_clone}")
-
-        qty = self._qty * scale
-
-        clone = self.__class__(
-            qty=qty,
-            issue_date=self._params.issue_date,
-            maturity_date=self._params.maturity_date,
-            coupon_rate=self._params.coupon_rate,
-            coupon_frequency=self._params.coupon_frequency,
-            face_value=self._params.face_value,
-            issue_price=self._params.issue_price,
-            market_price=self._market_price,
-            extra_spread=self.extra_spread,
-            amortized_price=self._amortized_price,
-            yield_curve=self._yield_curve,
-            attr_aliases=self._attr_aliases,
-            model_engine=self._model_ref(),
-            asset_id=new_asset_id,
-            is_profile=False,
-            currency=self._currency,
-            bond_cash_flow=self._cash_flow_gen.bond_cash_flow,
-            default_risk=self._default_risk,
-            entry_date=self.period,
-        )
-        self._copy_dynamic_attrs_to(clone)
-        clone._purchase_amount = clone._market_price * qty
-        self._n_clone += 1
-        return clone
+            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            return None
+        if not math.isclose(self._amortized_price, self._market_price, rel_tol=1e-6, abs_tol=1e-8):
+            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy profile, market price {self._market_price:.4f}"
+                                   f" != amortized price {self._amortized_price:.4f}.")
+            return None
+        self._qty *= scale
+        self._purchase_amount = self._market_price * self._qty
+        t = self.time
+        self.tdv_qty_ad[t] = self._qty
+        self.tdv_purchase_amount[t] = self._purchase_amount
+        self.tdv_market_value_ad[t] = self.market_value
+        self.tdv_amortized_cost_ad[t] = self.amortized_cost
+        return self
 
     @property
     def purchase_amount(self) -> float:
@@ -452,18 +429,6 @@ class Bond(BaseAsset):
     def sale_proceeds(self) -> float:
         """float: Cash received from selling the bond position during the period."""
         return self._sale_proceeds
-
-    @transition(require_all=AssetPhase.ROLLED, mark=AssetPhase.FINALIZED)
-    def finalize_period(self) -> None:
-        """
-        Update the bond after dealing, storing quantity and values.
-        """
-        t = self.time
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_market_value_ad[t] = self.market_value
-        self.tdv_amortized_cost_ad[t] = self.amortized_cost
-        self.tdv_purchase_amount[t] = self._purchase_amount
-        self.tdv_sale_proceeds[t] = self._sale_proceeds
 
     def retrieve_cash_flow(self, t: int) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)

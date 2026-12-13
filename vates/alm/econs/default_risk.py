@@ -14,7 +14,7 @@ class DefaultRiskParams:
     Represents default risk parameters.
 
     Attributes:
-        default_risk_id (str): default risk identifier.
+        risk_id (str): Default risk identifier.
         marginal_prob_of_default (float): Marginal Probability of Default (MPD).
         loss_given_default (float): Loss Given Default (LGD).
         exposure_kind (EADKind): Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow".
@@ -25,7 +25,7 @@ class DefaultRiskParams:
     loss_given_default: float
     exposure_kind: EADKind
     is_affect_decrement: bool
-    default_risk_id: str = ""
+    risk_id: str = ""
 
 
 @time_synchronized("model_engine")
@@ -34,19 +34,19 @@ class DefaultRisk:
     Represents default risk information for a financial instrument.
 
     Attributes:
-        default_risk_id (str): default risk identifier.
+        risk_id (str): default risk identifier.
         _params (DefaultRiskParams): default risk parameters.
     """
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
     _params: DefaultRiskParams
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update', 'default_risk_id', '_params',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update', 'risk_id', '_params',
                  'tdv_mpd', 'tdv_lgd',)
 
     def __init__(
         self,
-        default_risk_id: str,
+        risk_id: str,
         *,
         model_engine: ProjModelEngine | None = None,
         exposure_kind: EADKind,
@@ -56,15 +56,15 @@ class DefaultRisk:
         Initialize a DefaultRisk object.
 
         Args:
-            default_risk_id (str): default risk identifier.
+            risk_id (str): Default risk identifier.
             is_affect_decrement (bool): True if default affects decrement.
             exposure_kind (EADKind): Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow".
         """
-        self.default_risk_id: str = default_risk_id
+        self.risk_id: str = risk_id
         self._params: DefaultRiskParams = DefaultRiskParams(marginal_prob_of_default=0.0, loss_given_default=1.0,
                                                             exposure_kind=exposure_kind,
                                                             is_affect_decrement=is_affect_decrement)
-        tdv_kwargs = {"model_engine": model_engine, "owner": default_risk_id, "tag": 'default_risk'}
+        tdv_kwargs = {"model_engine": model_engine, "owner": risk_id, "tag": 'default_risk'}
         self.tdv_mpd = make_proj_variable("MPD", **tdv_kwargs)
         self.tdv_lgd = make_proj_variable("LGD", **tdv_kwargs)
         self._last_update: int = self.time or 0
@@ -110,4 +110,4 @@ class DefaultRisk:
         self._last_update = t
 
     def __str__(self) -> str:
-        return f"{type(self).__name__} - '{self.default_risk_id}'"
+        return f"{type(self).__name__} - '{self.risk_id}'"

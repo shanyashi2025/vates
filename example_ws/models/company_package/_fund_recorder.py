@@ -283,10 +283,6 @@ class AssetRecorder:
             ValueError: If an asset is not rolled or updated for the current period, or if timing is invalid.
         """
         t = self.time
-        if GLOBAL_CHECK_MODE != CheckMode.BYPASS:
-            phase = AssetPhase.ROLLED if when == "bd" else AssetPhase.FINALIZED
-            for obj in self._objs:
-                obj.require_lifecycle(phase=phase)
 
         # 1. always calculate total asset market value
         tot_mv = self._objs.sum_attr("market_value", on_undefined=_on_undefined)

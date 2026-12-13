@@ -282,7 +282,6 @@ class AssetMaster:
         if fund_id is not None:
             df = df.loc[(df["fund_id"] == fund_id)]
         df["asset_id"] = df.index
-        df["is_profile"] = False
         if "valuation_date" not in df.columns:
             p = model_engine.period or model_engine.START_DATE
             df["valuation_date"] = pd.PeriodIndex([p] * len(df), freq="M")
@@ -303,7 +302,8 @@ class AssetMaster:
                 for i, item in enumerate(build_pipeline):
                     if item == "prob_of_default":
                         build_pipeline[i] = ("prob_of_default", {"credit_spread": rec.credit_spread})
-
+                    elif item == "risk_neutralize":
+                        build_pipeline[i] = ("risk_neutralize", {"adjust_via": "face_value"})
             kwargs = rec.to_dict()
             kwargs.pop("build_pipeline")
 
@@ -390,7 +390,6 @@ class AssetMaster:
         str_cal_ym = str(p.year * 100 + p.month)
 
         df["asset_id"] = str_cal_ym + df.index
-        df["is_profile"] = True
         df["valuation_date"] = pd.PeriodIndex([p] * len(df), freq="M")
         df["issue_date"] = pd.PeriodIndex([p] * len(df), freq="M")
         df["maturity_date"] = df["issue_date"] + df["maturity_term_y"] * 12
@@ -451,7 +450,6 @@ class AssetMaster:
         if fund_id is not None:
             df = df.loc[(df["fund_id"] == fund_id)]
         df["asset_id"] = df.index
-        df["is_profile"] = False
         if "valuation_date" not in df.columns:
             p = model_engine.period or model_engine.START_DATE
             df["valuation_date"] = pd.PeriodIndex([p] * len(df), freq="M")
@@ -506,7 +504,6 @@ class AssetMaster:
         p: pd.Period = model_engine.period
         str_cal_ym = str(p.year * 100 + p.month)
         df["asset_id"] = str_cal_ym + df.index
-        df["is_profile"] = True
         df["valuation_date"] = pd.PeriodIndex([p] * len(df), freq="M")
         df["market_value"] = df["amount"]
 
@@ -589,7 +586,6 @@ class AssetMaster:
                 risk_free_yield_curve=econ_master.get_base_yield_curve(row["risk_free_yield_curve_id"]),
                 volatility=row["volatility"],
                 q=row["q"],
-                is_profile=False,
                 ifrs_classification=ifrs_classification,
                 local_classification=local_classification,
                 stat_classification=stat_classification,

@@ -133,7 +133,7 @@ class EconMaster:
     def get_default_risk(self, key: str) -> DefaultRisk | None:
         for x in self.default_risks:
             obj = x.econ_obj
-            if obj.default_risk_id == key:
+            if obj.risk_id == key:
                 return obj
         return None
 
@@ -419,7 +419,7 @@ class EconMaster:
         default_risks = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=DefaultRisk,
-            econ_obj_kw=["default_risk_id", "is_affect_decrement", "exposure_kind"],
+            econ_obj_kw=["risk_id", "is_affect_decrement", "exposure_kind"],
             esg_params=esg_params.get("default_risks"),
             esg_df=esg_df,
             variable_spec={"MPD": ["measure", "divby", "compound_freq"],

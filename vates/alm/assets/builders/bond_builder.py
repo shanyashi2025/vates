@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import warnings
 from collections.abc import Mapping
-from typing import Self
+from typing import Self, Literal
 
 from vates._core import ProjModelEngine, time_synchronized
 from vates.finmath import convert_interest_rates
@@ -37,7 +37,6 @@ class BondBuilder:
         issue_price: float = float("nan"),
         yield_curve: YieldCurve,
         default_risk: DefaultRisk | None,
-        is_profile: bool,
         entry_date: pd.Period | None = None,
         attr_aliases: Mapping[str, str] | None = None,
         bond_cash_flow: BondCashFlow | dict[str, np.ndarray] | None = None,
@@ -52,7 +51,6 @@ class BondBuilder:
 
         Args:
             model_engine: Model engine object.
-            is_profile (bool): Ture if profile asset, False if existing asset.
             asset_id (str): Asset identifier.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
@@ -89,11 +87,10 @@ class BondBuilder:
         elif isinstance(bond_cash_flow, dict):
             self.bond_cash_flow: BondCashFlow | None = BondCashFlow(**bond_cash_flow)
         else:
-            raise TypeError(f"Invalid type of 'cash_flow', expected ('BondCashFlow', 'dict').")
+            raise TypeError(f"'{self.asset_id}': invalid type of 'cash_flow', expected ('BondCashFlow', 'dict').")
 
         self.yield_curve: YieldCurve = yield_curve
         self.default_risk: DefaultRisk | DefaultRiskParams | None = default_risk
-        self.is_profile: bool = is_profile
         self.entry_date: pd.Period | None = entry_date
 
         self.coupon_rate: float | None = coupon_rate
@@ -138,9 +135,6 @@ class BondBuilder:
         """
         Derive coupon rate based on yields at the point of purchase, assuming bond is purchased at par.
         """
-        if not self.is_profile:
-            raise ValueError(f"{self.asset_id}: can only derive coupon rate for profile bond.")
-
         if self.coupon_frequency == 0:
             if math.isnan(self.issue_price):
                 raise ValueError(f'{self.asset_id}: `issue_price` not specified.')
@@ -168,22 +162,32 @@ class BondBuilder:
                                                    discount_rate_kind="spot")
         return self
 
-    def risk_neutralize(self) -> Self:
+    def risk_neutralize(self, adjust_via: Literal["face_value", "prob_of_default"]) -> Self:
         """
-        Set `extra_spread` to zero and scale cash flows to match the market price.
+        Set `extra_spread` to zero and adjust cash flows to match the market price.
+
+        Args:
+            adjust_via (Literal["face_value", "prob_of_default"]): Adjust cash flow via face_value or prob_of_default.
         """
         price = self.market_price
         if price is None or math.isnan(price):
-            raise ValueError('market_price need to be set first.')
+            raise ValueError(f"'{self.asset_id}': market_price need to be set first.")
         self.extra_spread = 0.0
         pricer = self._make_pricer()
-        calc_price = pricer.calculate_price(self.period, discount_rate=self._make_spot_rates(),
-                                            discount_rate_kind="spot")
-        scale = price / calc_price
-        self.face_value *= scale  # scale face_value that makes market_price
-        if self.bond_cash_flow is not None:
-            self.bond_cash_flow = BondCashFlow(coupon=self.bond_cash_flow.coupon * scale,
-                                               principal=self.bond_cash_flow.principal * scale)
+        pv = pricer.calculate_price(self.period, discount_rate=self._make_spot_rates(), discount_rate_kind="spot")
+        scale = price / pv
+        if adjust_via == "face_value":
+            self.face_value *= scale  # scale face_value that makes market_price
+            if self.bond_cash_flow is not None:
+                self.bond_cash_flow = BondCashFlow(coupon=self.bond_cash_flow.coupon * scale,
+                                                   principal=self.bond_cash_flow.principal * scale,
+                                                   accrued_interest=self.bond_cash_flow.accrued_interest * scale)
+        elif adjust_via == "prob_of_default":
+            if self.default_risk is not None:
+                warnings.warn(f"'{self.asset_id}': '{self.default_risk.risk_id}' will be overwritten.")
+            self.default_risk = DefaultRiskParams(risk_id=self.asset_id, is_affect_decrement=False,
+                                                  loss_given_default=1.0, exposure_kind="cash_flow",
+                                                  marginal_prob_of_default=1 - scale)  # => price = pv * (1 - PD)
         return self
 
     def calibrate_prob_of_default(self, credit_spread: float) -> Self:
@@ -201,15 +205,15 @@ class BondBuilder:
             credit_spread (float): component that compensates credit risk
         """
         if isinstance(self.default_risk, DefaultRisk):
-            raise ValueError(f"'{self.default_risk.default_risk_id}': 'DefaultRisk' object is not allowed to modify.")
+            raise ValueError(f"'{self.asset_id}': '{self.default_risk.risk_id}' is not allowed to modify.")
         price = self.market_price
         if price is None or math.isnan(price):
-            raise ValueError('market_price need to be set first.')
+            raise ValueError(f"'{self.asset_id}': market_price need to be set first.")
         pricer = self._make_pricer()
         z_spread = pricer.solve_z_spread(self.period, price=price, spot=self._make_spot_rates(plus=0.0))
         pv = pricer.calculate_price(valn_date=self.period, discount_rate_kind="spot",
                                     discount_rate=self._make_spot_rates(plus=z_spread - credit_spread))
-        self.default_risk = DefaultRiskParams(default_risk_id=self.asset_id, is_affect_decrement=False,
+        self.default_risk = DefaultRiskParams(risk_id=self.asset_id, is_affect_decrement=False,
                                               loss_given_default=1.0, exposure_kind="cash_flow",
                                               marginal_prob_of_default=1 - price / pv)  # => price = pv * (1 - PD)
         return self
@@ -226,7 +230,7 @@ class BondBuilder:
         """
         pipeline = pipeline or []
         if not isinstance(pipeline, list):
-            raise TypeError(f"Invalid type of pipeline {type(pipeline)}, expected 'list' or 'str'")
+            raise TypeError(f"'{self.asset_id}': Invalid type of pipeline {type(pipeline)}, expected 'list' or 'str'")
 
         for step in pipeline:
             if isinstance(step, str):
@@ -234,33 +238,25 @@ class BondBuilder:
             elif isinstance(step, tuple):
                 name, kwargs = step[0].lower(), step[1]
             else:
-                raise TypeError(f"Invalid type of pipeline {type(step)}, expected 'str' or 'dict'")
+                raise TypeError(f"'{self.asset_id}': Invalid type of pipeline {type(step)}, expected 'str' or 'dict'")
             if name in ('calculate_market_price', 'market_price'):
                 self.calculate_market_price()
             elif name in ('derive_coupon_rate', 'calculate_coupon_rate', 'coupon_rate'):
                 self.derive_coupon_rate()
             elif name in ('risk_neutralization', 'risk_neutralize'):
-                self.risk_neutralize()
+                self.risk_neutralize(**kwargs)
             elif name in ('calibrate_prob_of_default', 'prob_of_default'):
                 self.calibrate_prob_of_default(**kwargs)
             else:
                 warnings.warn(f"{type(self).__name__}: '{name}' is ignored as no method matches.")
 
         # Validate required data
-        if self.coupon_rate is None or math.isnan(self.coupon_rate): raise ValueError("coupon_rate is not yet set.")
-        if self.market_price is None or math.isnan(self.market_price): raise ValueError("market_price is not yet set.")
-        if self.amortized_price is None or math.isnan(self.amortized_price): raise ValueError("amortized_price is not yet set.")
-
-        # Validate initial price
-        if self.is_profile and not math.isclose(self.amortized_price, self.market_price, rel_tol=1e-6, abs_tol=1e-8):
-            raise ValueError(f'Bond {self.asset_id} at {self.period}: amortized_price != market_price at purchase, '
-                             f'amortized_price={self.amortized_price}, market_price={self.market_price}')
-
-        # Validate timing constraints
-        if not self.is_profile and self.issue_date > self.period:
-            raise ValueError(f"Issue date of existing bond should not be later than {self.period}.")
-        if self.is_profile and self.issue_date != self.period:
-            raise ValueError(f"New bond must be initialized at purchase {self.issue_date}.")
+        if self.coupon_rate is None or math.isnan(self.coupon_rate):
+            raise ValueError(f"'{self.asset_id}': coupon_rate is not yet set.")
+        if self.market_price is None or math.isnan(self.market_price):
+            raise ValueError(f"'{self.asset_id}': market_price is not yet set.")
+        if self.amortized_price is None or math.isnan(self.amortized_price):
+            raise ValueError(f"'{self.asset_id}': amortized_price is not yet set.")
 
         # Create the bond
         return Bond(
@@ -281,7 +277,6 @@ class BondBuilder:
             amortized_price=self.amortized_price,
             yield_curve=self.yield_curve,
             default_risk=self.default_risk,
-            is_profile=self.is_profile,
             entry_date=self.entry_date,
             **self.additional_kwargs
         )

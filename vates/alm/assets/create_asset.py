@@ -4,7 +4,7 @@ from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.alm.assets.cash import Cash
 from vates.alm.assets.bond import Bond
 from vates.alm.assets.equity import Equity
-from vates.alm.assets.derivatives.equity_option import EquityOption
+from vates.alm.assets.equity_option import EquityOption
 from vates.alm.assets.builders.bond_builder import BondBuilder
 from vates.alm.assets.builders.equity_option_builder import EquityOptionBuilder
 

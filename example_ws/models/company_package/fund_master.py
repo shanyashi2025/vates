@@ -137,9 +137,6 @@ class Fund:
                 cash.adjust_nominal(amount)
                 self.constituents.adjust_unallocated_cash_balance(-amount)
 
-        for asset in constituents.assets:
-            asset.finalize_period()
-
         self.other_rec.record_unalloc_cash(self.constituents.unallocated_cash.balance, "ad")
         self.asset_rec.record_after_dealing()
 

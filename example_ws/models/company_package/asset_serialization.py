@@ -55,7 +55,6 @@ class CashRecord:
 class EquityRecord:
     valuation_date: pd.Period
     asset_id: str
-    is_profile: bool
     currency_id: str
     fund_id: str
     allocation_group: str
@@ -85,7 +84,6 @@ class EquityRecord:
         return [
             cls(valuation_date=obj.period,
                 asset_id=obj.asset_id,
-                is_profile=obj.is_profile,
                 currency_id='none' if obj.currency is None else obj.currency.currency_id,
                 fund_id=getattr(obj, "fund_id"),
                 allocation_group=getattr(obj, "allocation_group"),
@@ -104,7 +102,6 @@ class EquityRecord:
 class BondRecord:
     valuation_date: pd.Period
     asset_id: str
-    is_profile: bool
     qty: float
     currency_id: str
     fund_id: str
@@ -148,7 +145,6 @@ class BondRecord:
             rec = cls(
                 valuation_date=obj.period,
                 asset_id=obj.asset_id,
-                is_profile=obj.is_profile,
                 qty=obj.qty,
                 currency_id=getattr(obj, "currency_id"),
                 fund_id=getattr(obj, "fund_id"),

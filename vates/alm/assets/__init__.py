@@ -3,7 +3,7 @@ from vates.alm.assets.asset_base import BaseAsset
 from vates.alm.assets.cash import Cash
 from vates.alm.assets.equity import Equity
 from vates.alm.assets.bond import Bond
-from vates.alm.assets import derivatives
+from vates.alm.assets.equity_option import EquityOption
 from vates.alm.assets import builders
 
 __all__ = [
@@ -11,7 +11,7 @@ __all__ = [
     'Cash',
     'Equity',
     'Bond',
-    'derivatives',
+    'EquityOption',
     'create_asset',
 
 ]

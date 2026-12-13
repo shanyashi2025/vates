@@ -9,9 +9,7 @@ from vates.alm.assets import (
     Cash,
     Bond,
     Equity,
-)
-from vates.alm.assets.derivatives import (
-    EquityOption,
+    EquityOption
 )
 # econs
 from vates.alm.econs import (
