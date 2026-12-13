@@ -44,6 +44,7 @@ class BondBuilder:
         amortized_price: float| None = None,
         market_price: float| None = None,
         extra_spread: float| None = None,
+        accrued_interest_per_unit: float | None = None,
         **kwargs
     ):
         """
@@ -69,6 +70,10 @@ class BondBuilder:
                 profile bonds (usually 0), calibrated to the observed market price for existing bonds, or set to 0 for
                 risk-neutral valuation.
             amortized_price (float | None): Amortized cost price (dirty value).
+            accrued_interest_per_unit (float | None): Actual accrued interest (per-unit) at initialization;
+                the difference from the model-calculated amount is carried as a fixed adjustment across projection
+                periods. Use it to account for month-end accrual omitted by monthly stepping. None leaves the
+                model-calculated amount unchanged.
         """
         self.model_engine: ProjModelEngine = model_engine
         self.asset_id: str = asset_id
@@ -97,7 +102,8 @@ class BondBuilder:
         self.amortized_price: float | None = amortized_price
         self.market_price: float | None = market_price
         self.extra_spread: float | None = extra_spread
-        self.additional_kwargs: dict = kwargs
+        self.accrued_interest_per_unit: float | None = accrued_interest_per_unit
+        self._kwargs: dict = kwargs
 
     @property
     def _params(self) -> BondParameters:
@@ -278,5 +284,6 @@ class BondBuilder:
             yield_curve=self.yield_curve,
             default_risk=self.default_risk,
             entry_date=self.entry_date,
-            **self.additional_kwargs
+            accrued_interest_per_unit=self.accrued_interest_per_unit,
+            **self._kwargs
         )
