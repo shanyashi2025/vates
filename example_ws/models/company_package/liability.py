@@ -63,7 +63,7 @@ def build_liabilities(
         # register hooks
         if liab_type == 'Par_CD':
             liab.register_hook("roll_forward", par_cd_roll_forward_hook)
-            liab.register_hook("finalize_period", par_cd_finalize_asset_share_hook)
+            setattr(liab, "finalize_period", par_cd_finalize_asset_share)
         elif liab_type == 'Par_CD_Flex':
             liab.register_hook("roll_forward", par_cd_flex_roll_forward_hook)
         else:
@@ -104,7 +104,7 @@ def par_cd_roll_forward_hook(obj,
     obj.asset_share_if_bd = obj.asset_share_prev * (1 + obj.inv_ret_bd) + cash_flow * (1 + as_cf_ret)
     obj.record_output_attrs(obj.output_attrs_bd)
 
-def par_cd_finalize_asset_share_hook(obj, inv_ret_ad) -> None:
+def par_cd_finalize_asset_share(obj, inv_ret_ad) -> None:
     ret_diff = inv_ret_ad - obj.inv_ret_bd
     obj.asset_share_if_ad = obj.asset_share_if_bd + obj.asset_share_prev * ret_diff
     obj.record_output_attrs(obj.output_attrs_ad)

@@ -142,7 +142,8 @@ class Fund:
 
         inv_ret_ad = self.asset_rec.report_ad(kind="rate_of_return", metric="FAV")
         for obj in constituents.liabilities:
-            obj.finalize_period(inv_ret_ad=inv_ret_ad)
+            if hasattr(obj, "finalize_period"):
+                obj.finalize_period(obj, inv_ret_ad=inv_ret_ad)
         self.liability_rec.record_after_dealing()
 
     def _decide_allocation(self, asset_mix_df: pd.DataFrame) -> dict[str, tuple[str, float]]:

@@ -9,7 +9,7 @@ from vates.alm.liabs.liability_base import BaseLiability, LiabilityPhase
 
 _MISSING: object = object()
 _P = ParamSpec("_P")
-_HookPoint = Literal["on_time_change", "roll_forward", "finalize_period"]
+type _HookPoint = Literal["on_time_change", "roll_forward"]
 
 
 class ExternalLiability(BaseLiability):
@@ -54,8 +54,7 @@ class ExternalLiability(BaseLiability):
         """Register a function to run at a liability lifecycle hook point.
 
         Args:
-            hook_point: Lifecycle hook point to register: ``on_time_change``,
-                ``roll_forward``, or ``finalize_period``.
+            hook_point: Lifecycle hook point to register: ``on_time_change``, ``roll_forward``.
             hook_func: Callable receiving the liability as its first argument.
         """
         self._hooks[hook_point] = hook_func
@@ -98,19 +97,6 @@ class ExternalLiability(BaseLiability):
         if (hook := self._hooks.get("roll_forward")) is not None:
             hook(self, *args, **kwargs)
         self.tdv_cash_flow[self.time] = self._cash_flow
-
-    def finalize_period(self, *args: Any, **kwargs: Any) -> None:
-        """Perform final period calculations for the liability.
-
-        If a ``finalize_period`` hook is registered, it is called with this
-        liability and any arguments passed to this method.
-
-        Args:
-            *args: Positional arguments forwarded to the registered hook.
-            **kwargs: Keyword arguments forwarded to the registered hook.
-        """
-        if (hook := self._hooks.get("finalize_period")) is not None:
-            hook(self, *args, **kwargs)
 
     @property
     @transition(require_all=LiabilityPhase.ROLLED)

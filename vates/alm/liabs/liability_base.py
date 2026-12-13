@@ -77,12 +77,6 @@ class BaseLiability(ABC):
         """
         pass
 
-    def finalize_period(self, *args, **kwargs):
-        """
-        Method to perform calculations to finalize the liability period.
-        """
-        pass
-
     @property
     @abstractmethod
     def cash_flow(self) -> float:

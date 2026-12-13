@@ -6,7 +6,7 @@ from vates._core import ProjModelEngine, time_synchronized, TDimVariable, TDimAr
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import maybe_raise_on_compare
 from vates.alm.funds._object_list import ObjectList
-from vates.alm.assets.asset_base import BaseAsset, AssetPhase
+from vates.alm.assets.asset_base import BaseAsset
 from vates.alm.liabs.liability_base import BaseLiability
 
 _on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
