@@ -23,13 +23,13 @@ class Fund:
     liability_rec: LiabilityRecorder
     other_rec: OtherRecorder
 
-    def __init__(self, fund_id: str, *, model_engine: ProjModelEngine, fund_size_kind: str, asset_size_metric: str,
+    def __init__(self, fund_id: str, *, model_engine: ProjModelEngine, fund_size_kind: str, asset_size_measure_name: str,
                  rebalance_frequency: int, allocation_group_strategies: dict[str, LiteralStrategy],
                  is_shareholder_fund: bool = False):
         self.fund_id: str = fund_id
         self.model_engine: ProjModelEngine = model_engine
         self.fund_size_kind: str = fund_size_kind
-        self.asset_size_metric: str = asset_size_metric
+        self.asset_size_measure_name: str = asset_size_measure_name
         self.rebalance_frequency: int = rebalance_frequency
         self.allocation_group_strategies: dict[str, LiteralStrategy] = allocation_group_strategies
         self.is_shareholder_fund: bool = is_shareholder_fund
@@ -46,8 +46,8 @@ class Fund:
     ) -> None:
         self.asset_rec: AssetRecorder = AssetRecorder(
             name=self.fund_id, model_engine=self.model_engine, assets=self.constituents.assets,
-            metrics=asset_report_bases, category_attr_name="category", categories=asset_categories,
-            size_metric=self.asset_size_metric, allocation_group_attr_name="allocation_group",
+            report_bases=asset_report_bases, category_attr_name="category", categories=asset_categories,
+            size_measure_name=self.asset_size_measure_name, allocation_group_attr_name="allocation_group",
             allocation_group_keys=list(self.allocation_group_strategies.keys()))
         self.liability_rec: LiabilityRecorder = LiabilityRecorder(
             name=self.fund_id, model_engine=self.model_engine, liabilities=self.constituents.liabilities,
@@ -91,7 +91,7 @@ class Fund:
         constituents = self.constituents
         kind = self.fund_size_kind.upper()
         if kind == "FUND":
-            return constituents.get_asset_attr(self.asset_size_metric) + constituents.unallocated_cash.balance
+            return constituents.get_asset_attr(self.asset_size_measure_name) + constituents.unallocated_cash.balance
         elif kind == "MATH_RES":
             return constituents.get_liability_attr("math_res_if")
         elif kind == "SURR_VALUE":
@@ -121,14 +121,14 @@ class Fund:
                               f'zero, and all existing assets will be sold to rebalance.')
                 total_size = max(total_size, min_size_tol)
             total_size = -max(total_size, min_size_tol) if total_size < 0.0 else max(total_size, min_size_tol)  # to prevent ZeroDivisionError
-            target_levels = self._decide_allocation(asset_mix_df=asset_mix_df)
+            target_allocations = self._decide_allocations(asset_mix_df=asset_mix_df)
             profile_assets = AssetMaster.profile_from_df(profile_assets_df_dict, model_engine=self.model_engine,
                                                          econ_master=econ_master, fund_id=fund_id).all
             self.asset_rec.record_before_rebalance(total_size=total_size)
-            proceeds = rebalance_assets(existing_assets=constituents.assets, profile_assets=profile_assets,
-                                        target_levels=target_levels, allocation_group_attr_name="allocation_group")
+            rebalance_assets(existing_assets=constituents.assets, profile_assets=profile_assets,
+                             target_allocations=target_allocations, allocation_group_attr_name="allocation_group",
+                             unallocated_cash=self.constituents.unallocated_cash)
             self.asset_rec.record_after_rebalance()
-            self.constituents.adjust_unallocated_cash_balance(proceeds)
 
         else:
             cash = self._get_primary_cash_asset()
@@ -140,54 +140,54 @@ class Fund:
         self.other_rec.record_unalloc_cash(self.constituents.unallocated_cash.balance, "ad")
         self.asset_rec.record_after_dealing()
 
-        inv_ret_ad = self.asset_rec.report_ad(kind="rate_of_return", metric="FAV")
+        inv_ret_ad = self.asset_rec.report_ad(kind="rate_of_return", basis="FAV")
         for obj in constituents.liabilities:
             if hasattr(obj, "finalize_period"):
                 obj.finalize_period(obj, inv_ret_ad=inv_ret_ad)
         self.liability_rec.record_after_dealing()
 
-    def _decide_allocation(self, asset_mix_df: pd.DataFrame) -> dict[str, tuple[str, float]]:
-        size_metric = self.asset_size_metric
+    def _decide_allocations(self, asset_mix_df: pd.DataFrame) -> dict[str, tuple[str, float]]:
+        measure_name = self.asset_size_measure_name
         total_size = self.total_size
         group_strategies = self.allocation_group_strategies
         weight_triplet_dict = self._build_weight_triplet_from_df(asset_mix_df)
         existing_assets_by_group: dict[str, list[BaseAsset]] = self._make_assets_by_group()
-        residual_size: float = total_size
+        residual_amount: float = total_size
         residual_key: str | None = None
-        target_sizes: dict[str, tuple[str, float]] = {}
+        target_amounts: dict[str, tuple[str, float]] = {}
         for key, strategy in group_strategies.items():
             wgt_triplet = weight_triplet_dict.get(key, (0.0, 0.0, 0.0))
             size_triplet = total_size * wgt_triplet[0], total_size * wgt_triplet[1], total_size * wgt_triplet[2]
-            e_assets: list[BaseAsset] = existing_assets_by_group.get(key, [])
-            e_size = sum(getattr(obj, size_metric, 0.0) for obj in e_assets)
+            existing_assets: list[BaseAsset] = existing_assets_by_group.get(key, [])
+            current_amount = sum(getattr(obj, measure_name, 0.0) for obj in existing_assets)
 
             if strategy == "NO_TRADE":
-                target_size = e_size
+                target_amount = current_amount
             elif strategy == "BUY_HOLD":
-                if e_size < size_triplet[0]:
-                    target_size = size_triplet[1]
+                if current_amount < size_triplet[0]:
+                    target_amount = size_triplet[1]
                 else:
-                    target_size = e_size
+                    target_amount = current_amount
             elif strategy == "BUY_SELL":
-                if size_triplet[0] <= e_size <= size_triplet[2]:
-                    target_size = e_size
+                if size_triplet[0] <= current_amount <= size_triplet[2]:
+                    target_amount = current_amount
                 else:
-                    target_size = size_triplet[1]
+                    target_amount = size_triplet[1]
             else:  # RESIDUAL
                 if residual_key is not None:
                     raise ValueError(f"More than one residual groups: '{residual_key}', '{key}'.")
                 residual_key = key
                 continue
-            target_sizes[key] = (size_metric, target_size)
-            residual_size -= target_size
+            target_amounts[key] = (measure_name, target_amount)
+            residual_amount -= target_amount
 
         if residual_key is None:
-            if abs(residual_size) > 1e-8:
+            if abs(residual_amount) > 1e-8:
                 raise ValueError(f"No residual group.")
         else:
-            target_sizes[residual_key] = (size_metric, residual_size)
+            target_amounts[residual_key] = (measure_name, residual_amount)
 
-        return target_sizes
+        return target_amounts
 
     def _build_weight_triplet_from_df(self, df: pd.DataFrame, /) -> dict[str, tuple[float, float, float]]:
         """
@@ -260,7 +260,7 @@ class Fund:
             obj.control()
 
     def liability_roll_forward(self) -> None:
-        inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", metric="FAV")
+        inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", basis="FAV")
         as_cf_ret = 0  # specify the rate
         for obj in self.constituents.liabilities:
             obj.roll_forward(inv_ret_bd=inv_ret_bd, as_cf_ret=as_cf_ret)
@@ -313,7 +313,7 @@ class FundMaster:
                 fund_id=fund_id,
                 model_engine=model_engine,
                 fund_size_kind=str(row["fund_size_kind"]).upper(),
-                asset_size_metric=str(row["asset_size_metric"]).upper(),
+                asset_size_measure_name=str(row["asset_size_measure_name"]).upper(),
                 rebalance_frequency=row["fund_rebalance_freq"],
                 allocation_group_strategies=cls._make_allocation_strategies_from_df(allocation_groups_df, fund_id),
                 is_shareholder_fund=row["fund_type"].lower() in ('sh', 'shf', 'shareholder'))

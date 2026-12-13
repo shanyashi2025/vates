@@ -27,8 +27,8 @@ class AssetRecorder:
 
     __slots__ = (
         '__weakref__', 'time', 'period', '_objs',
-        'categories', 'category_attr_name', 'metrics',
-        'allocation_group_attr_name', 'allocation_group_keys', 'size_metric', 'total_size',
+        'categories', 'category_attr_name', 'report_bases',
+        'allocation_group_attr_name', 'allocation_group_keys', 'size_measure_name', 'total_size',
         'tot_cf', 'cat_cf',
         'tot_mv_op', 'tot_mv_bd', 'tot_mv_ad', 'cat_mv_op', 'cat_mv_bd', 'cat_mv_ad',
         'tot_rv_op', 'tot_rv_bd', 'tot_rv_ad', 'cat_rv_op', 'cat_rv_bd', 'cat_rv_ad',
@@ -49,20 +49,20 @@ class AssetRecorder:
         assets: ObjectList[BaseAsset],
         categories: list[str] | tuple[str, ...],
         category_attr_name: str,
-        metrics: list[str] | tuple[str, ...],
+        report_bases: list[str] | tuple[str, ...],
         allocation_group_attr_name: str,
         allocation_group_keys: list[str] | tuple[str, ...],
-        size_metric: str,
+        size_measure_name: str,
     ):
         self._objs: ObjectList[BaseAsset] = assets
         self.categories: list[str] | tuple[str, ...] = categories
         self.category_attr_name: str = category_attr_name
-        self.metrics: list[str] | tuple[str, ...] = metrics
+        self.report_bases: list[str] | tuple[str, ...] = report_bases
         self.allocation_group_attr_name: str = allocation_group_attr_name
         self.allocation_group_keys: tuple[str, ...] = tuple(allocation_group_keys)
-        self.size_metric: str = size_metric
+        self.size_measure_name: str = size_measure_name
         self.total_size: float = float("nan")
-        n_cat, n_met = len(self.categories), len(self.metrics)
+        n_cat, n_bas = len(self.categories), len(self.report_bases)
         self.tot_cf: float = float("nan")
         self.cat_cf: np.ndarray = np.empty(n_cat)
         self.tot_mv_op: float = float("nan")
@@ -71,20 +71,20 @@ class AssetRecorder:
         self.cat_mv_op: np.ndarray = np.empty(n_cat)
         self.cat_mv_bd: np.ndarray = np.empty(n_cat)
         self.cat_mv_ad: np.ndarray = np.empty(n_cat)
-        self.tot_rv_op: np.ndarray = np.empty(n_met)
-        self.tot_rv_bd: np.ndarray = np.empty(n_met)
-        self.tot_rv_ad: np.ndarray = np.empty(n_met)
-        self.tot_ret_bd: np.ndarray = np.empty(n_met)
-        self.tot_ror_bd: np.ndarray = np.empty(n_met)
-        self.tot_ret_ad: np.ndarray = np.empty(n_met)
-        self.tot_ror_ad: np.ndarray = np.empty(n_met)
-        self.cat_rv_op: np.ndarray = np.empty(shape=(n_cat, n_met))
-        self.cat_rv_bd: np.ndarray = np.empty(shape=(n_cat, n_met))
-        self.cat_rv_ad: np.ndarray = np.empty(shape=(n_cat, n_met))
-        self.cat_ret_bd: np.ndarray = np.empty(shape=(n_cat, n_met))
-        self.cat_ror_bd: np.ndarray = np.empty(shape=(n_cat, n_met))
-        self.cat_ret_ad: np.ndarray = np.empty(shape=(n_cat, n_met))
-        self.cat_ror_ad: np.ndarray = np.empty(shape=(n_cat, n_met))
+        self.tot_rv_op: np.ndarray = np.empty(n_bas)
+        self.tot_rv_bd: np.ndarray = np.empty(n_bas)
+        self.tot_rv_ad: np.ndarray = np.empty(n_bas)
+        self.tot_ret_bd: np.ndarray = np.empty(n_bas)
+        self.tot_ror_bd: np.ndarray = np.empty(n_bas)
+        self.tot_ret_ad: np.ndarray = np.empty(n_bas)
+        self.tot_ror_ad: np.ndarray = np.empty(n_bas)
+        self.cat_rv_op: np.ndarray = np.empty(shape=(n_cat, n_bas))
+        self.cat_rv_bd: np.ndarray = np.empty(shape=(n_cat, n_bas))
+        self.cat_rv_ad: np.ndarray = np.empty(shape=(n_cat, n_bas))
+        self.cat_ret_bd: np.ndarray = np.empty(shape=(n_cat, n_bas))
+        self.cat_ror_bd: np.ndarray = np.empty(shape=(n_cat, n_bas))
+        self.cat_ret_ad: np.ndarray = np.empty(shape=(n_cat, n_bas))
+        self.cat_ror_ad: np.ndarray = np.empty(shape=(n_cat, n_bas))
 
         # Initialize time-dimensioned variables for output
         # dims = None
@@ -93,10 +93,10 @@ class AssetRecorder:
         self.tdv_tot_mv_bd: TDimVariable = create_tdv("totass_mv_bd")
         self.tdv_tot_mv_ad: TDimVariable = create_tdv("totass_mv_ad")
 
-        if metrics:
-            # dims = metrics
+        if report_bases:
+            # dims = bases
             create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund',
-                                                      dims=[metrics])
+                                                      dims=[report_bases])
             self.tdv_tot_rv_bd: TDimArrayVariable = create_tdv("totass_rep_value_bd")
             self.tdv_tot_rv_ad: TDimArrayVariable = create_tdv("totass_rep_value_ad")
             self.tdv_tot_ret_bd: TDimArrayVariable = create_tdv("totass_inv_ret_bd")
@@ -110,10 +110,10 @@ class AssetRecorder:
             self.tdv_cat_cf: TDimArrayVariable = create_tdv("asset_cash_flow")
             self.tdv_cat_mv_bd: TDimArrayVariable = create_tdv("asset_mv_bd")
             self.tdv_cat_mv_ad: TDimArrayVariable = create_tdv("asset_mv_ad")
-        if categories and metrics:
-            # dims = categories, metrics
+        if categories and report_bases:
+            # dims = categories, bases
             create_tdv = lambda x: make_proj_variable(x, model_engine=model_engine, owner=name, tag='fund',
-                                                      dims=[categories, metrics])
+                                                      dims=[categories, report_bases])
             self.tdv_cat_rv_bd: TDimArrayVariable = create_tdv("asset_rep_value_bd")
             self.tdv_cat_rv_ad: TDimArrayVariable = create_tdv("asset_rep_value_ad")
             self.tdv_cat_ret_bd: TDimArrayVariable = create_tdv("asset_inv_ret_bd")
@@ -145,33 +145,33 @@ class AssetRecorder:
         return self.cat_cf[self.categories.index(category)]
 
     def report_bd(self, kind: Literal["report_value", "investment_return", "rate_of_return"],
-                  metric: str, category: str | None = None) -> float:
-        met_idx = self.metrics.index(metric)
+                  basis: str, category: str | None = None) -> float:
+        bas_idx = self.report_bases.index(basis)
         if category is None:
-            if kind == "report_value": return self.tot_rv_bd[met_idx]
-            elif kind == "investment_return": return self.tot_ret_bd[met_idx]
-            elif kind == "rate_of_return": return self.tot_ror_bd[met_idx]
+            if kind == "report_value": return self.tot_rv_bd[bas_idx]
+            elif kind == "investment_return": return self.tot_ret_bd[bas_idx]
+            elif kind == "rate_of_return": return self.tot_ror_bd[bas_idx]
             else: return float("nan")
         else:
             cat_idx = self.categories.index(category)
-            if kind == "report_value": return self.cat_rv_bd[cat_idx, met_idx]
-            elif kind == "investment_return": return self.cat_ret_bd[cat_idx, met_idx]
-            elif kind == "rate_of_return": return self.cat_ror_bd[cat_idx, met_idx]
+            if kind == "report_value": return self.cat_rv_bd[cat_idx, bas_idx]
+            elif kind == "investment_return": return self.cat_ret_bd[cat_idx, bas_idx]
+            elif kind == "rate_of_return": return self.cat_ror_bd[cat_idx, bas_idx]
             else: return float("nan")
 
     def report_ad(self, kind: Literal["report_value", "investment_return", "rate_of_return"],
-                  metric: str, category: str | None = None) -> float:
-        met_idx = self.metrics.index(metric)
+                  basis: str, category: str | None = None) -> float:
+        bas_idx = self.report_bases.index(basis)
         if category is None:
-            if kind == "report_value": return self.tot_rv_ad[met_idx]
-            elif kind == "investment_return": return self.tot_ret_ad[met_idx]
-            elif kind == "rate_of_return": return self.tot_ror_ad[met_idx]
+            if kind == "report_value": return self.tot_rv_ad[bas_idx]
+            elif kind == "investment_return": return self.tot_ret_ad[bas_idx]
+            elif kind == "rate_of_return": return self.tot_ror_ad[bas_idx]
             else: return float("nan")
         else:
             cat_idx = self.categories.index(category)
-            if kind == "report_value": return self.cat_rv_ad[cat_idx, met_idx]
-            elif kind == "investment_return": return self.cat_ret_ad[cat_idx, met_idx]
-            elif kind == "rate_of_return": return self.cat_ror_ad[cat_idx, met_idx]
+            if kind == "report_value": return self.cat_rv_ad[cat_idx, bas_idx]
+            elif kind == "investment_return": return self.cat_ret_ad[cat_idx, bas_idx]
+            elif kind == "rate_of_return": return self.cat_ror_ad[cat_idx, bas_idx]
             else: return float("nan")
 
     def retrieve(
@@ -179,32 +179,32 @@ class AssetRecorder:
         t: int,
         kind: Literal["cash_flow", "market_value_bd", "market_value_ad", "report_value_bd", "report_value_ad",
             "investment_return_bd", "investment_return_ad", "rate_of_return_bd", "rate_of_return_ad"],
-        metric: str | None = None, category: str | None = None
+        basis: str | None = None, category: str | None = None
     ) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
-        met_idx = self.metrics.index(metric) if metric else len(self.metrics) + 1
+        bas_idx = self.report_bases.index(basis) if basis else len(self.report_bases) + 1
         if category is None:
             if kind == "cash_flow": return self.tdv_tot_cf[t]
             elif kind == "market_value_bd": return self.tdv_tot_mv_bd[t]
             elif kind == "market_value_ad": return self.tdv_tot_mv_ad[t]
-            elif kind == "report_value_bd": return self.tdv_tot_rv_bd[t][met_idx]
-            elif kind == "report_value_ad": return self.tdv_tot_rv_ad[t][met_idx]
-            elif kind == "investment_return_bd": return self.tdv_tot_ret_bd[t][met_idx]
-            elif kind == "investment_return_ad": return self.tdv_tot_ret_ad[t][met_idx]
-            elif kind == "rate_of_return_bd": return self.tdv_tot_ror_pc_bd[t][met_idx] / 100
-            elif kind == "rate_of_return_ad": return self.tdv_tot_ror_pc_ad[t][met_idx] / 100
+            elif kind == "report_value_bd": return self.tdv_tot_rv_bd[t][bas_idx]
+            elif kind == "report_value_ad": return self.tdv_tot_rv_ad[t][bas_idx]
+            elif kind == "investment_return_bd": return self.tdv_tot_ret_bd[t][bas_idx]
+            elif kind == "investment_return_ad": return self.tdv_tot_ret_ad[t][bas_idx]
+            elif kind == "rate_of_return_bd": return self.tdv_tot_ror_pc_bd[t][bas_idx] / 100
+            elif kind == "rate_of_return_ad": return self.tdv_tot_ror_pc_ad[t][bas_idx] / 100
             else: return float("nan")
         else:
             cat_idx = self.categories.index(category)
             if kind == "cash_flow": return self.tdv_cat_cf[t][cat_idx]
             elif kind == "market_value_bd": return self.tdv_cat_mv_bd[t][cat_idx]
             elif kind == "market_value_ad": return self.tdv_cat_mv_ad[t][cat_idx]
-            elif kind == "report_value_bd": return self.tdv_cat_rv_bd[t][cat_idx, met_idx]
-            elif kind == "report_value_ad": return self.tdv_cat_rv_ad[t][cat_idx, met_idx]
-            elif kind == "investment_return_bd": return self.tdv_cat_ret_bd[t][cat_idx, met_idx]
-            elif kind == "investment_return_ad": return self.tdv_cat_ret_ad[t][cat_idx, met_idx]
-            elif kind == "rate_of_return_bd": return self.tdv_cat_ror_pc_bd[t][cat_idx, met_idx] / 100
-            elif kind == "rate_of_return_ad": return self.tdv_cat_ror_pc_ad[t][cat_idx, met_idx] / 100
+            elif kind == "report_value_bd": return self.tdv_cat_rv_bd[t][cat_idx, bas_idx]
+            elif kind == "report_value_ad": return self.tdv_cat_rv_ad[t][cat_idx, bas_idx]
+            elif kind == "investment_return_bd": return self.tdv_cat_ret_bd[t][cat_idx, bas_idx]
+            elif kind == "investment_return_ad": return self.tdv_cat_ret_ad[t][cat_idx, bas_idx]
+            elif kind == "rate_of_return_bd": return self.tdv_cat_ror_pc_bd[t][cat_idx, bas_idx] / 100
+            elif kind == "rate_of_return_ad": return self.tdv_cat_ror_pc_ad[t][cat_idx, bas_idx] / 100
             else: return float("nan")
 
     def record_before_dealing(self, require_cash_flow: bool = True, require_investment_return: bool = True) -> None:
@@ -229,17 +229,17 @@ class AssetRecorder:
             return
 
         # Calculate reported investment return
-        if self.metrics:
-            income = np.array([self.tot_cf] * len(self.metrics))  # scalar -> (metrics, )
+        if self.report_bases:
+            income = np.array([self.tot_cf] * len(self.report_bases))  # scalar -> (bases, )
             ret, ror = self._compute_investment_return(prev_val=self.tot_rv_op, income=income, curr_val=self.tot_rv_bd)
             self.tot_ret_bd, self.tot_ror_bd = ret, ror
             self.tdv_tot_ret_bd[t] = ret
             self.tdv_tot_ror_pc_bd[t] = ror * 100
 
-        if self.categories and self.metrics:
+        if self.categories and self.report_bases:
             n_cat = len(self.categories)
-            n_met = len(self.metrics)
-            income = np.array([[self.cat_cf[i]] * n_met for i in range(n_cat)])  # (categories, ) -> (categories, metrics)
+            n_bas = len(self.report_bases)
+            income = np.array([[self.cat_cf[i]] * n_bas for i in range(n_cat)])  # (categories, ) -> (categories, bases)
             ret, ror = self._compute_investment_return(prev_val=self.cat_rv_op, income=income, curr_val=self.cat_rv_bd)
             self.cat_ret_bd, self.cat_ror_bd = ret, ror
             self.tdv_cat_ret_bd[t] = ret
@@ -256,18 +256,18 @@ class AssetRecorder:
             return
 
         # Calculate reported investment return
-        if self.metrics:
-            income = np.array([self.tot_cf + self.tot_mv_bd - self.tot_mv_ad] * len(self.metrics))  # scalar -> (metrics, )
+        if self.report_bases:
+            income = np.array([self.tot_cf + self.tot_mv_bd - self.tot_mv_ad] * len(self.report_bases))  # scalar -> (bases, )
             ret, ror = self._compute_investment_return(prev_val=self.tot_rv_op, income=income, curr_val=self.tot_rv_ad)
             self.tot_ret_ad, self.tot_ror_ad = ret, ror
             self.tdv_tot_ret_ad[t] = ret
             self.tdv_tot_ror_pc_ad[t] = ror * 100
 
-        if self.categories and self.metrics:
+        if self.categories and self.report_bases:
             n_cat = len(self.categories)
-            n_met = len(self.metrics)
-            income = np.array([[self.cat_cf[i] + self.cat_mv_bd[i] - self.cat_mv_ad[i]] * n_met
-                               for i in range(n_cat)])  # (categories, ) -> (categories, metrics)
+            n_bas = len(self.report_bases)
+            income = np.array([[self.cat_cf[i] + self.cat_mv_bd[i] - self.cat_mv_ad[i]] * n_bas
+                               for i in range(n_cat)])  # (categories, ) -> (categories, bases)
             ret, ror = self._compute_investment_return(prev_val=self.cat_rv_op, income=income, curr_val=self.cat_rv_ad)
             self.cat_ret_ad, self.cat_ror_ad = ret, ror
             self.tdv_cat_ret_ad[t] = ret
@@ -305,9 +305,9 @@ class AssetRecorder:
             else:
                 raise ValueError(f"Unexpected when: {when}, expecting ('bd', 'ad').")
 
-        # 3. total asset reported values, shape = (metrics, )
-        if self.metrics:
-            tot_rv = self._objs.sum_attr(self.metrics, on_undefined=_on_undefined)
+        # 3. total asset reported values, shape = (bases, )
+        if self.report_bases:
+            tot_rv = self._objs.sum_attr(self.report_bases, on_undefined=_on_undefined)
             if when == "bd":
                 self.tot_rv_bd, self.tdv_tot_rv_bd[t] = tot_rv, tot_rv
             elif when == "ad":
@@ -315,11 +315,11 @@ class AssetRecorder:
             else:
                 raise ValueError(f"Unexpected when: {when}, expecting ('bd', 'ad').")
 
-        # 4. category asset reported values, shape = (categories, metrics)
-        if self.metrics and self.categories:
-            val_dict = self._objs.sum_attr(self.metrics, group_by=self.category_attr_name, group_keys=self.categories,
+        # 4. category asset reported values, shape = (categories, bases)
+        if self.report_bases and self.categories:
+            val_dict = self._objs.sum_attr(self.report_bases, group_by=self.category_attr_name, group_keys=self.categories,
                                            on_undefined=_on_undefined)
-            cat_rv = np.array([val_dict.get(cat, np.zeros(len(self.metrics))) for cat in self.categories])
+            cat_rv = np.array([val_dict.get(cat, np.zeros(len(self.report_bases))) for cat in self.categories])
             if when == "bd":
                 self.cat_rv_bd, self.tdv_cat_rv_bd[t] = cat_rv, cat_rv
             elif when == "ad":
@@ -351,7 +351,7 @@ class AssetRecorder:
         for key, assets in asset_by_group.items():
             group_idx: int | None = self.allocation_group_keys.index(key) if key in self.allocation_group_keys else None
             if group_idx is not None:
-                size = sum(getattr(obj, self.size_metric, 0.0) for obj in assets)
+                size = sum(getattr(obj, self.size_measure_name, 0.0) for obj in assets)
                 self.tdv_size_bd[t][group_idx] = size
                 self.tdv_wgt_pc_bd[t][group_idx] = size / self.total_size * 100
 
@@ -361,7 +361,7 @@ class AssetRecorder:
         for key, assets in asset_by_group.items():
             group_idx: int | None = self.allocation_group_keys.index(key) if key in self.allocation_group_keys else None
             if group_idx is not None:
-                size = sum(getattr(obj, self.size_metric, 0.0) for obj in assets)
+                size = sum(getattr(obj, self.size_measure_name, 0.0) for obj in assets)
                 self.tdv_size_ad[t][group_idx] = size
                 self.tdv_wgt_pc_ad[t][group_idx] = size / self.total_size * 100
 

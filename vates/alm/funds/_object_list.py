@@ -43,6 +43,10 @@ class ObjectList[T](list[T]):
             return _sum_attr_by_group(self, attr_name=attr_name, group_by=group_by, group_keys=group_keys,
                                       on_undefined=on_undefined)
 
+    @property
+    def has_duplicates(self) -> bool:
+        return len(self) != len(set(self))
+
 
 def _require_attr(objs: Iterable, attr_name: str | list[str] | tuple[str, ...]) -> None:
     attr_name = attr_name if isinstance(attr_name, list) else [attr_name]
