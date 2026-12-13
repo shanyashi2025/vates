@@ -62,6 +62,7 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
                 fund.asset_roll_forward(econ_master=econ_master)
                 fund.liability_roll_forward()
                 fund.rebalance(profile_assets_df_dict=assets_df_dict, econ_master=econ_master, asset_mix_df=asset_mix_df)
+                fund.asset_control()
                 if not fund.is_shareholder_fund:
                     fund.transfer_out_unallocated_cash(to_fund=fund_master.sh_fund)
                 fund.record_unallocated_cash("eop")

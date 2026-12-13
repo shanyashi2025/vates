@@ -246,11 +246,17 @@ class Fund:
             elif isinstance(obj, Bond) and not is_update_bond_mv_price:
                 mv_price = obj._market_price
                 obj.roll_forward()
-                obj._market_price = mv_price
+                obj._market_price = mv_price  # hack
+                obj.tdv_market_value_bd[self.time] = mv_price * obj.qty
+                obj.tdv_market_value_ad[self.time] = mv_price * obj.qty
             else:
                 obj.roll_forward()
         self.asset_rec.record_before_dealing()
         self.constituents.adjust_unallocated_cash_balance(self.asset_rec.total_cash_flow)
+
+    def asset_control(self):
+        for obj in self.constituents.assets:
+            obj.control()
 
     def liability_roll_forward(self) -> None:
         inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", metric="FAV")

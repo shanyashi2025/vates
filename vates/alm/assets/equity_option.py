@@ -135,6 +135,15 @@ class EquityOption(BaseAsset):
         return self._qty
 
     @property
+    def qty_prev(self) -> float:
+        return self.tdv_qty_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def qty_bd(self) -> float:
+        return self.tdv_qty_bd[self.time]
+
+    @property
     def os_term_m(self) -> int:
         return max((self._exercise_date - self.period).n, 0)
 
@@ -274,6 +283,17 @@ class EquityOption(BaseAsset):
     def market_value(self) -> float:
         """float: Market value of the equity option asset."""
         return self._price * self._qty
+
+    @property
+    def market_value_prev(self) -> float:
+        """float: Market value of the equity option asset for the previous period's closing value."""
+        return self.tdv_market_value_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def market_value_bd(self) -> float:
+        """float: Market value of the equity option asset before dealing."""
+        return self.tdv_market_value_bd[self.time]
 
     @property
     @transition(require_all=AssetPhase.ROLLED)

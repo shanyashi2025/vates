@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
-from vates.global_conf import GLOBAL_CHECK_MODE
+from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import transition, maybe_raise_on_compare
 from vates.alm.econs import Currency, EquityIndex
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
@@ -188,9 +188,31 @@ class Equity(BaseAsset):
         return self._market_value
 
     @property
+    def market_value_prev(self) -> float:
+        """float: Market value of the equity asset for the previous period's closing value."""
+        return self.tdv_market_value_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def market_value_bd(self) -> float:
+        """float: Market value of the equity asset before dealing."""
+        return self.tdv_market_value_bd[self.time]
+
+    @property
     def historical_cost(self) -> float:
         """float: Historical cost of the equity asset."""
         return self._historical_cost
+
+    @property
+    def historical_cost_prev(self) -> float:
+        """float: Historical cost of the equity asset for the previous period's closing value."""
+        return self.tdv_historical_cost_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def historical_cost_bd(self) -> float:
+        """float: Historical cost of the equity asset before dealing."""
+        return self.tdv_historical_cost_bd[self.time]
 
     @property
     @transition(require_all=AssetPhase.ROLLED)
@@ -207,3 +229,44 @@ class Equity(BaseAsset):
     def retrieve_cash_flow(self, t: int) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
+
+    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8,
+                *args, **kwargs):
+        if mode == CheckMode.BYPASS or self.time == 0:
+            return
+        if not math.isclose(self.cash_flow, self.dividend, rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: 'cash_flow == dividend'; "
+                f"cash_flow={self.cash_flow:.4f}, dividend={self.dividend:.4f}")
+        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
+                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+        if not math.isclose(self.historical_cost_bd, self.historical_cost_prev, rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: 'historical_cost_bd == historical_cost_prev'; "
+                f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost_prev={self.historical_cost_prev:.4f}")
+        if math.isclose(self.purchase_amount, 0) and math.isclose(self.sale_proceeds, 0):
+            if not math.isclose(self.historical_cost_bd, self.historical_cost, rel_tol=rel_tol, abs_tol=abs_tol):
+                mode.emit(
+                    f"time {self.time} - {self._asset_id} - FAILED: 'historical_cost == historical_cost'; "
+                    f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost={self.historical_cost:.4f}")
+        elif math.isclose(self.sale_proceeds, 0):
+            if not math.isclose(self.historical_cost_bd + self.purchase_amount, self.historical_cost,
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                mode.emit(
+                    f"time {self.time} - {self._asset_id} - FAILED: "
+                    f"'historical_cost_bd + purchase_amount == historical_cost'; "
+                    f"historical_cost_bd={self.historical_cost_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                    f"historical_cost={self.historical_cost:.4f}")
+        elif math.isclose(self.purchase_amount, 0):
+            if not math.isclose(self.historical_cost_bd * self.market_value / self.market_value_bd, self.historical_cost,
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                mode.emit(
+                    f"time {self.time} - {self._asset_id} - FAILED: "
+                    f"'historical_cost_bd * market_value / market_value_bd == historical_cost'; "
+                    f"historical_cost_bd={self.historical_cost_bd:.4f}, market_value={self.market_value:.4f}, "
+                    f"market_value_bd={self.market_value_bd}, historical_cost={self.historical_cost:.4f}")

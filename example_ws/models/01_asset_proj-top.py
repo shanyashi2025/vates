@@ -24,6 +24,7 @@ def project_assets(model: ProjModelEngine, assets_df_dict: dict, econ_master: Ec
                 asset.roll_forward(interest_rate=ret)
             else:
                 asset.roll_forward()
+            asset.control()
 
 
 def asset_model(start_year: int, start_month: int, end_year: int, scenario: str, input_directories: list[str],

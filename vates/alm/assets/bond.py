@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
-from vates.global_conf import GLOBAL_CHECK_MODE
+from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import transition, maybe_raise_on_compare
 from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
@@ -152,6 +152,15 @@ class Bond(BaseAsset):
         return self._qty
 
     @property
+    def qty_prev(self) -> float:
+        return self.tdv_qty_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def qty_bd(self) -> float:
+        return self.tdv_qty_bd[self.time]
+
+    @property
     def market_price(self) -> float:
         return self._market_price
 
@@ -165,9 +174,31 @@ class Bond(BaseAsset):
         return self._market_price * self._qty
 
     @property
+    def market_value_prev(self) -> float:
+        """float: Market value of the bond asset for the previous period's closing value."""
+        return self.tdv_market_value_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def market_value_bd(self) -> float:
+        """float: Market value of the bond asset before dealing."""
+        return self.tdv_market_value_bd[self.time]
+
+    @property
     def amortized_cost(self) -> float:
         """float: Amortized cost of the bond asset."""
         return self._amortized_price * self._qty
+
+    @property
+    def amortized_cost_prev(self) -> float:
+        """float: Amortized cost of the bond asset for the previous period's closing value."""
+        return self.tdv_amortized_cost_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def amortized_cost_bd(self) -> float:
+        """float: Amortized cost of the bond asset before dealing."""
+        return self.tdv_amortized_cost_bd[self.time]
 
     @property
     def accrued_interest(self) -> float:
@@ -321,19 +352,19 @@ class Bond(BaseAsset):
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def cash_flow(self) -> float:
-        """float: Current-period cash flow"""
+        """float: Current-period cash flow, equal to `coupon` + `principal` + `recovery`"""
         return self._cash_flow
 
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def coupon(self) -> float:
-        """float: Current-period cash coupon"""
+        """float: Current-period cash coupon (default-adjusted)"""
         return self._coupon
 
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def principal(self) -> float:
-        """float: Current-period cash principal"""
+        """float: Current-period cash principal (default-adjusted)"""
         return self._principal
 
     @property
@@ -345,7 +376,7 @@ class Bond(BaseAsset):
     @property
     @transition(require_all=AssetPhase.ROLLED)
     def credit_loss(self) -> float:
-        """float: Current-period credit loss (amortization basis),
+        """float: Current-period credit loss (amortization basis), conceptually equal to `PD * LGD * EAD`,
             amortized_cost(t) = amortized_cost(t-1) + interest - cash_flow - credit_loss"""
         return self._credit_loss
 
@@ -433,3 +464,56 @@ class Bond(BaseAsset):
     def retrieve_cash_flow(self, t: int) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
+
+    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8, *args, **kwargs):
+        if mode == CheckMode.BYPASS or self.time == 0:
+            return
+        if not math.isclose(self.cash_flow, self.coupon + self.principal + self.recovery,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: 'cash_flow == coupon + sale_proceeds + recovery'; "
+                f"cash_flow={self.cash_flow:.4f}, coupon={self.coupon:.4f}, principal={self.principal:.4f}, "
+                f"recovery={self.recovery:.4f}")
+        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
+                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+        if not math.isclose(self.market_value_bd - self.market_value, self.market_price * (self.qty_bd - self.qty),
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_bd - market_value == market_price * (qty_bd - qty)'; "
+                f"market_value_bd={self.market_value_bd:.4f}, market_value={self.market_value:.4f}, "
+                f"market_price={self.market_price:.4f}, qty_bd={self.qty_bd:.4f}, qty={self.qty:.4f}")
+        if not math.isclose(self.amortized_cost_bd - self.amortized_cost_prev,
+                            self.interest - self.cash_flow - self.credit_loss,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'amortized_cost_bd - amortized_cost_prev == interest - cash_flow - credit_loss'; "
+                f"amortized_cost_bd={self.amortized_cost_bd:.4f}, amortized_cost_prev={self.amortized_cost_prev:.4f}, "
+                f"interest={self.interest:.4f}, cash_flow={self.cash_flow:.4f}, credit_loss={self.credit_loss:.4f}")
+        if math.isclose(self.purchase_amount, 0) and math.isclose(self.sale_proceeds, 0):
+            if not math.isclose(self.amortized_cost_bd, self.amortized_cost, rel_tol=rel_tol, abs_tol=abs_tol):
+                mode.emit(
+                    f"time {self.time} - {self._asset_id} - FAILED: 'amortized_cost == amortized_cost'; "
+                    f"amortized_cost_bd={self.amortized_cost_bd:.4f}, amortized_cost={self.amortized_cost:.4f}")
+        elif math.isclose(self.sale_proceeds, 0):
+            if not math.isclose(self.amortized_cost_bd + self.purchase_amount, self.amortized_cost,
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                mode.emit(
+                    f"time {self.time} - {self._asset_id} - FAILED: "
+                    f"'amortized_cost_bd + purchase_amount == amortized_cost'; "
+                    f"amortized_cost_bd={self.amortized_cost_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                    f"amortized_cost={self.amortized_cost:.4f}")
+        elif math.isclose(self.purchase_amount, 0):
+            if not math.isclose(self.amortized_cost_bd * self.market_value / self.market_value_bd, self.amortized_cost,
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                mode.emit(
+                    f"time {self.time} - {self._asset_id} - FAILED: "
+                    f"'amortized_cost_bd * market_value / market_value_bd == amortized_cost'; "
+                    f"amortized_cost_bd={self.amortized_cost_bd:.4f}, market_value={self.market_value:.4f}, "
+                    f"market_value_bd={self.market_value_bd}, amortized_cost={self.amortized_cost:.4f}")

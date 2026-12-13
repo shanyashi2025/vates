@@ -1,9 +1,10 @@
+import math
 import pandas as pd
 from collections.abc import Mapping
 from typing import Literal
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
-from vates.global_conf import GLOBAL_CHECK_MODE
+from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import transition, maybe_raise_on_compare
 from vates.alm.econs import Currency
 from vates.alm.assets.asset_base import BaseAsset, AssetPhase
@@ -91,7 +92,6 @@ class Cash(BaseAsset):
             self._cash_flow = self._interest
         else:
             self._nominal += self._interest
-
         self.tdv_market_value_bd[t] = self._nominal
         self.tdv_market_value_ad[t] = self._nominal
         self.tdv_cash_flow[t] = self._cash_flow
@@ -149,11 +149,24 @@ class Cash(BaseAsset):
         return self._nominal
 
     @property
+    def market_value_prev(self) -> float:
+        """float: Market value of the cash asset for the previous period's closing value."""
+        return self.tdv_market_value_ad[self.time - 1]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
+    def market_value_bd(self) -> float:
+        """float: Market value of the cash asset before dealing."""
+        return self.tdv_market_value_bd[self.time]
+
+    @property
+    @transition(require_all=AssetPhase.ROLLED)
     def cash_flow(self) -> float:
         """float: Current-period cash flow"""
         return self._cash_flow
 
     @property
+    @transition(require_all=AssetPhase.ROLLED)
     def interest(self) -> float:
         """float: Current-period interest"""
         return self._interest
@@ -171,3 +184,22 @@ class Cash(BaseAsset):
     def retrieve_cash_flow(self, t: int) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
+
+    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8,
+                *args, **kwargs):
+        if mode == CheckMode.BYPASS or self.time == 0:
+            return
+        if not math.isclose(self.market_value_prev + self.interest - self.cash_flow, self.market_value_bd,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_prev + interest - cash_flow == market_value_bd'; "
+                f"interest={self.interest:.4f}, cash_flow={self.cash_flow:.4f}, "
+                f"market_value_bd={self.market_value_bd:.4f}")
+        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
+                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")

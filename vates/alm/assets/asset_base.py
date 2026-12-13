@@ -1,3 +1,4 @@
+import math
 import pandas as pd
 import uuid
 import weakref
@@ -30,7 +31,6 @@ class BaseAsset(ABC):
     """
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
-    _mutable_attr_check: CheckMode = GLOBAL_CHECK_MODE
     _VALUE_ZERO_TOL = 1e-8
     _default_attr_aliases: dict[str, str] = {}
 
@@ -95,7 +95,7 @@ class BaseAsset(ABC):
 
     @property
     @abstractmethod
-    def market_value(self):
+    def market_value(self) -> float:
         """
         Abstract property for market value.
 
@@ -104,8 +104,30 @@ class BaseAsset(ABC):
         """
         pass
 
+    @property
     @abstractmethod
-    def roll_forward(self, *args, **kwargs):
+    def market_value_prev(self) -> float:
+        """
+        Abstract property for market value for the previous period's closing value.
+
+        Returns:
+            float: Market value for the previous period's closing value (to be implemented by subclasses).
+        """
+        pass
+
+    @property
+    @abstractmethod
+    def market_value_bd(self) -> float:
+        """
+        Abstract property for market value before dealing.
+
+        Returns:
+            float: Market value before dealing (to be implemented by subclasses).
+        """
+        pass
+
+    @abstractmethod
+    def roll_forward(self, *args, **kwargs) -> None:
         """
         Abstract method to roll the asset forward in time.
         """
@@ -179,3 +201,15 @@ class BaseAsset(ABC):
     def _nonzero(cls, val: float, zero_tol: float | None = None) -> float:
         zero_tol = cls._VALUE_ZERO_TOL if zero_tol is None else zero_tol
         return zero_tol if abs(val) < zero_tol else val
+
+    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8,
+                *args, **kwargs):
+        if mode == CheckMode.BYPASS or self.time == 0:
+            return
+        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
+                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
