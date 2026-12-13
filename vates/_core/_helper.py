@@ -1,10 +1,9 @@
-import inspect
-import json
+import logging
 import os
-import pandas as pd
 import sys
 from typing import Literal
 from pathlib import Path
+
 
 def get_environ() -> dict[Literal["COMPUTERNAME", "USERNAME", "USERDOMAIN", "INTERPRETER"], str | None]:
     return {
@@ -14,11 +13,6 @@ def get_environ() -> dict[Literal["COMPUTERNAME", "USERNAME", "USERDOMAIN", "INT
         "INTERPRETER": sys.executable,
     }
 
-def get_f_filename_lineno() -> tuple[str, int]:
-    frame = inspect.currentframe().f_back
-    filename = os.path.abspath(frame.f_code.co_filename)
-    lineno = frame.f_lineno
-    return filename, lineno
 
 def search_file_in_dirs(filename: str, dirs: list[Path] | tuple[Path, ...]) -> list[Path | None]:
     """Return `list[Path]`: All matches per `dirs` order; `[None]` if no matches."""
@@ -31,3 +25,37 @@ def search_file_in_dirs(filename: str, dirs: list[Path] | tuple[Path, ...]) -> l
         if filepath.is_file():
             matches.append(filepath)
     return matches if matches else [None]
+
+
+class LogListHandler(logging.Handler):
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._logs: list[str] = []
+
+    def __getstate__(self) -> dict:
+        state = self.__dict__.copy()
+        state.pop("lock", None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+        self.createLock()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        msg = self.format(record)
+        self._logs.append(msg)
+
+    @property
+    def logs(self) -> list[str]:
+        return self._logs
+
+
+def make_logger(name: str, *, level=logging.INFO, handler_fmt=None) -> tuple[logging.Logger, LogListHandler]:
+    logger = logging.getLogger(name)
+    logger.setLevel(level)
+    handler = LogListHandler()
+    handler_fmt = handler_fmt or "%(asctime)s - [%(name)s] - %(levelname)s - %(filename)s:%(lineno)d - %(message)s"
+    handler.setFormatter(logging.Formatter(handler_fmt))
+    logger.addHandler(handler)
+    return logger, handler

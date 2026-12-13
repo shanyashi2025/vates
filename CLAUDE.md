@@ -126,16 +126,14 @@ outputs (`example_ws/results/`, `example_ws/intermediate/`) are git-ignored.
 - Private/internal modules are prefixed with `_` (e.g. `_core`, `_object_list.py`, `_bond_component.py`);
   the public API is curated in each package's `__init__.py` `__all__`.
 - Model/engine configuration follows a defensive-typing style: methods take keyword-only args, raise
-  on double-binding/double-configuration, and reject invalid types via explicit checks. `warnings.warn`
-  is used only for informational notices (defaults applied, files not deleted), not for errors.
+  on double-binding/double-configuration, and reject invalid types via explicit checks.
 - `CheckMode` and `GLOBAL_CHECK_MODE` (`vates/global_conf.py`) control the default behavior of project
   checks. `VATES_GLOBAL_CHECK_MODE` in the environment (including `.env`) selects `BYPASS` (default),
-  `WARN`, or `ERROR`; APIs that accept `check_mode` may override it. The setting is read at import time.
+  `WARN`, or `ERROR`; APIs that accept `mode` may override it. The setting is read at import time.
 - `ProjModelEngine` and `StochExecutor` guard attribute assignment via `__setattr__`, armed by an
   `_initialized` flag set at the end of `__init__`. After arming: overwriting a class-level member
   raises `AttributeError` (except properties with a setter, e.g. `time`/`period`); adding a new
-  underscore-prefixed member raises `AttributeError`; adding a new *public* member is allowed and
-  traced as `[INFO] Add member: ...` in the runlog. Framework internals write through
+  underscore-prefixed member raises `AttributeError`. Framework internals write through
   `super().__setattr__` (used in `bind_projection`/`configure_run`); the `_projection`/`_run_config`/
   `_proj_cls` fields are created lazily, so "is set" is tested with `hasattr`, not `is None`.
 - Dates are represented as monthly `pd.Period` objects; time steps are integers `t` from `0`.

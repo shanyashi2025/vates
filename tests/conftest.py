@@ -1,5 +1,6 @@
 """Shared fixtures for the `vates._core` test suite."""
 
+import logging
 import pytest
 
 from vates import (
@@ -44,7 +45,7 @@ def make_configured(make_engine):
     """
 
     def _make(tmp_path, slug="m", *, start_year=DEFAULT_START_YEAR,
-              end_year=DEFAULT_END_YEAR, scenario="base"):
+              end_year=DEFAULT_END_YEAR, scenario="base", logging_level=logging.INFO):
         engine = make_engine(slug)
         results_dir = tmp_path / "results" / (scenario or "")
         engine.configure_run(
@@ -53,6 +54,7 @@ def make_configured(make_engine):
             scenario=scenario,
             workspace_directory=str(tmp_path),
             results_directory=str(results_dir),
+            logging_level=logging_level,
         )
         return engine
 

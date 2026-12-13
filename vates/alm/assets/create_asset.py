@@ -1,4 +1,3 @@
-import warnings
 from typing import Any, Literal, overload
 
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
@@ -9,7 +8,7 @@ from vates.alm.assets.derivatives.equity_option import EquityOption
 from vates.alm.assets.builders.bond_builder import BondBuilder
 from vates.alm.assets.builders.equity_option_builder import EquityOptionBuilder
 
-_DEFAULT_CREATOR_CLASS_MAP: dict[str | type, type] = {
+_CLASS_MAPPING: dict[str | type, type] = {
     "cash": Cash,
     Cash: Cash,
     "equity": Equity,
@@ -20,39 +19,35 @@ _DEFAULT_CREATOR_CLASS_MAP: dict[str | type, type] = {
     EquityOption: EquityOptionBuilder,
 }
 
+type BuildPipeline = list[str | tuple[str, dict[str, Any]]] | None
+
+
 @overload
-def create_asset(cls_like: Literal["cash"] | type[Cash], /, *,
-                 build_pipeline: list[str | tuple[str, dict]] | None = None,
-                 creator_class_dict: dict[str | type, Any] | None = None,
+def create_asset(cls_like: Literal["cash"] | type[Cash], /, *, build_pipeline: BuildPipeline = None,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Cash: ...
 
+
 @overload
-def create_asset(cls_like: Literal["equity"] | type[Equity], /, *,
-                 build_pipeline: list[str | tuple[str, dict]] | None = None,
-                 creator_class_dict: dict[str | type, Any] | None = None,
+def create_asset(cls_like: Literal["equity"] | type[Equity], /, *, build_pipeline: BuildPipeline = None,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Equity: ...
 
+
 @overload
-def create_asset(cls_like: Literal["bond"] | type[Bond], /, *,
-                 build_pipeline: list[str | tuple[str, dict]] | None = None,
-                 creator_class_dict: dict[str | type, Any] | None = None,
+def create_asset(cls_like: Literal["bond"] | type[Bond], /, *, build_pipeline: BuildPipeline = None,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Bond: ...
 
+
 @overload
-def create_asset(cls_like: Literal["equity_option"] | type[EquityOption], /, *,
-                 build_pipeline: list[str | tuple[str, dict]] | None = None,
-                 creator_class_dict: dict[str | type, Any] | None = None,
+def create_asset(cls_like: Literal["equity_option"] | type[EquityOption], /, *, build_pipeline: BuildPipeline = None,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> EquityOption: ...
 
+
 @overload
-def create_asset(cls_like: str | type, /, *,
-                 build_pipeline: list[str | tuple[str, dict]] | None = None,
-                 creator_class_dict: dict[str | type, Any] | None = None,
+def create_asset(cls_like: str | type, /, *, build_pipeline: BuildPipeline = None,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Any: ...
 
-def create_asset(cls_like: str | type, /, *,
-                 build_pipeline: list[str | tuple[str, dict]] | None = None,
-                 creator_class_dict: dict[str | type, Any] | None = None,
+
+def create_asset(cls_like: str | type, /, *, build_pipeline: BuildPipeline = None,
                  check_mode: CheckMode = GLOBAL_CHECK_MODE, **kwargs) -> Any:
     """
     Factory function to create an asset.
@@ -61,9 +56,7 @@ def create_asset(cls_like: str | type, /, *,
         cls_like: Asset class, 'cash', 'equity', 'bond', 'equity_option'
         build_pipeline (list[str | tuple[str, dict] | None): Build pipeline, values can be either a key (str)
             or a tuple of (key, kwargs (dict)) pairs.
-        creator_class_dict (dict[str, ...]): Dict of asset creator class. Lookup order:
-            `creator_class_dict.get(cls_like)` > `_DEFAULT_CREATOR_CLASS_MAP.get(cls_like)` > `cls_like`
-        check_mode (CheckMode): Check mode for validation against allocation, defaults to `GLOBAL_CHECK_MODE`.
+        check_mode (CheckMode): Check mode for validation against `build_pipeline`, defaults to `GLOBAL_CHECK_MODE`.
         **kwargs: Parameters.
 
     Returns:
@@ -71,13 +64,11 @@ def create_asset(cls_like: str | type, /, *,
 
     Raises:
         ValueError: If `cls_like` is not a valid asset class name.
+        ValueError (ERROR `check_mode`): If the class doesn't have 'build' method but `build_pipeline` is provided.
     """
-    cls = (creator_class_dict or {}).get(cls_like) or _DEFAULT_CREATOR_CLASS_MAP.get(cls_like) or cls_like
+    cls = _CLASS_MAPPING.get(cls_like, None) or cls_like
     if hasattr(cls, "build"):
         return cls(**kwargs).build(build_pipeline)
     if build_pipeline:
-        msg = f"{cls_like}: {build_pipeline=} are ignored as creator {cls} doesn't have 'build' method."
-        if check_mode == CheckMode.ERROR:
-            raise ValueError(msg)
-        warnings.warn(msg)
-    return cls(**kwargs)  # directly construct
+        check_mode.emit(f"{cls_like}: {build_pipeline=} are ignored as class {cls} doesn't have 'build' method.")
+    return cls(**kwargs)

@@ -2,10 +2,10 @@ import gc
 import glob
 import inspect
 import json
+import logging
 import os
 import pandas as pd
 import traceback
-import warnings
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
@@ -14,7 +14,7 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, Callable, Self, get_type_hints, Concatenate, ParamSpec
 
-from vates._core._helper import get_environ, get_f_filename_lineno
+from vates._core._helper import get_environ, LogListHandler, make_logger
 from vates._core.proj_model_engine import ProjModelEngine
 from vates._core._run_configuration import RunConfiguration
 
@@ -48,7 +48,9 @@ class StochExecutor:
         # runtime stuffs
         self._filepath_cache: dict[str, Path | None] = {}
         self._result_files: set = set()
-        self._messages: list[str] = []
+        logger, handler = make_logger(self._slug)
+        self._logger: logging.Logger = logger
+        self._handler: LogListHandler = handler
         self._sim_messages: list = []
         self._runlog: dict = {}
 
@@ -114,8 +116,7 @@ class StochExecutor:
             )
         super().__setattr__('_proj_cls', proj_cls)
         super().__setattr__('_projection', func)
-        f, l = get_f_filename_lineno()
-        self._messages.append(f"{f}:{l}: [INFO] Function {func} has been bound to {self}.")
+        self._logger.debug(f"Function {func} has been bound to {self}.")
         return self
 
     def configure_run(
@@ -132,6 +133,7 @@ class StochExecutor:
         results_directory: str | Path = "",
         max_workers: int = 1,
         is_write_runlog: bool = True,
+        logging_level=logging.INFO,
     ) -> Self:
         """Set the configuration for a run.
 
@@ -149,6 +151,7 @@ class StochExecutor:
                 `workspace_directory`. Defaults to `{Path.cwd()}`.
             max_workers (int, optional): Max workers. Defaults to 1.
             is_write_runlog (bool, optional): Enable writing run log. Defaults to True.
+            logging_level: Logging level. Defaults to logging.INFO.
         """
         if hasattr(self, '_run_config'):
             raise ValueError(f"Run configuration is already set.")
@@ -169,21 +172,18 @@ class StochExecutor:
             is_write_runlog=is_write_runlog,
             max_workers=self._apply_max_workers(max_workers),
         ))
+        self._logger.setLevel(logging_level)
         return self
 
     def _apply_max_workers(self, requested_workers: int) -> int:
         if not isinstance(requested_workers, int):
-            f, l = get_f_filename_lineno()
-            self._messages.append(f"{f}:{l}: 'max_workers' is set to 1; invalid type '{type(requested_workers)}', expect 'int'.")
+            self._logger.info(f"'max_workers' is set to 1; invalid type '{type(requested_workers)}', expect 'int'.")
             return 1
         if requested_workers <= 0:
-            f, l = get_f_filename_lineno()
-            self._messages.append(f"{f}:{l}: 'max_workers' is set to 1; requested={requested_workers}, expected positive.")
+            self._logger.info(f"'max_workers' is set to 1; requested={requested_workers}, expected positive.")
             return 1
-
         if requested_workers > (n_cpu := cpu_count()):
-            f, l = get_f_filename_lineno()
-            self._messages.append(f"{f}:{l}: 'max_workers' is set to {n_cpu}; requested={requested_workers} > cpu_count.")
+            self._logger.info(f"'max_workers' is set to {n_cpu}; requested={requested_workers} > cpu_count.")
         return min(requested_workers, n_cpu)
 
     def run(
@@ -204,8 +204,7 @@ class StochExecutor:
                 if f.endswith(remove_pattern):
                     os.remove(f)
                 else:
-                    f, l = get_f_filename_lineno()
-                    self._messages.append(f"{f}:{l}: [INFO] Existing file NOT deleted: '{f}'.")
+                    self._logger.info(f"Existing file NOT deleted: '{f}'.")
         else:
             os.makedirs(self.RESULTS_DIRECTORY_PATH, exist_ok=True)
 
@@ -334,7 +333,7 @@ class StochExecutor:
                 if 0 < q < 100:
                     stat_funcs[f"perc_{q}"] = lambda x, p=q: x.quantile(p / 100)
                 else:
-                    warnings.warn(f"Invalid percentile={q}, expected 0 to 100.")
+                    self._logger.warning(f"Invalid percentile={q}, expected 0 to 100.")
         agg_dict = {f"{col}:{stat}": (col, func) for col in time_cols for stat, func in stat_funcs.items()}
 
         aggregated = df.groupby(meta_cols).agg(**agg_dict).reset_index()  # pandas 3.3.x might warn PerformanceWarning
@@ -396,7 +395,7 @@ class StochExecutor:
             },
             "environment": get_environ(),
             "results": list(map(str, self._result_files)),
-            "messages": self._messages + self._sim_messages,
+            "messages": self._handler.logs + self._sim_messages,
         })
 
         if self._run_config.is_write_runlog:
@@ -468,7 +467,6 @@ class StochExecutor:
                 raise AttributeError(f"Cannot overwrite protected member '{name}'")
             elif name.startswith('_'):
                 raise AttributeError(f"Cannot add a private member (underscore-prefixed) '{name}'.")
-            if not hasattr(self, name) and hasattr(self, "_messages"):
-                f, l = get_f_filename_lineno()
-                self._messages.append(f"{f}:{l}: [INFO] Add member: '{name}' {type(value)}")
+            if not hasattr(self, name) and hasattr(self, "_logger"):
+                self._logger.debug(f"Add member: '{name}' {type(value)}")
         super().__setattr__(name, value)

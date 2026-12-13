@@ -3,6 +3,7 @@
 annotation contract."""
 
 import gc
+import logging
 import warnings
 
 import pandas as pd
@@ -276,10 +277,10 @@ class TestSetattrGuard:
             m._foo = 1
 
     def test_add_public_member_allowed_and_traced(self, make_configured, tmp_path):
-        m = make_configured(tmp_path)
+        m = make_configured(tmp_path, logging_level=logging.DEBUG)
         m.user_value = 123
         assert m.user_value == 123
-        assert any("Add member" in msg for msg in m._messages)
+        assert any("Add member" in msg for msg in m._handler.logs)
 
     def test_property_setters_still_reachable(self, make_configured, tmp_path):
         m = make_configured(tmp_path)

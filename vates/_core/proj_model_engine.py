@@ -3,16 +3,16 @@ import gc
 import glob
 import inspect
 import json
+import logging
 import os
 import pandas as pd
 import traceback
-import warnings
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Self, get_type_hints, overload, Concatenate, ParamSpec
 
-from vates._core._helper import get_environ, get_f_filename_lineno, search_file_in_dirs
+from vates._core._helper import get_environ, search_file_in_dirs, LogListHandler, make_logger
 from vates._core._proj_result_reader import proj_result
 from vates._core._proj_variables import BaseProjVariable, ProjVariableManager
 from vates._core._run_configuration import RunConfiguration
@@ -50,7 +50,9 @@ class ProjModelEngine:
         self._proj_variable_mgr: ProjVariableManager = ProjVariableManager()
         self._filepath_cache: dict[str, Path | None] = {}
         self._result_files: set = set()
-        self._messages: list[str] = []
+        logger, handler = make_logger(self._slug)
+        self._logger: logging.Logger = logger
+        self._handler: LogListHandler = handler
         self._runlog: dict = {}
 
         self._initialized: bool = True
@@ -119,9 +121,7 @@ class ProjModelEngine:
             )
         super().__setattr__('_projection', func)
 
-        f, l = get_f_filename_lineno()
-        self._messages.append(f"{f}:{l}: [INFO] Function {func} has been bound to {self}.")
-
+        self._logger.debug(f"Function {func} has been bound to {self}.")
         return self
 
     def configure_run(
@@ -141,6 +141,7 @@ class ProjModelEngine:
         is_write_stoch_result: bool = False,
         stoch_result_file_id: str = "",
         is_write_runlog: bool = True,
+        logging_level = logging.INFO,
     ) -> Self:
         """Set the configuration for a run.
 
@@ -161,6 +162,7 @@ class ProjModelEngine:
             is_write_stoch_result (bool, optional): Enable writing stochastic result. Defaults to False.
             stoch_result_file_id (str, optional): Stochastic result id. Defaults to empty `""`.
             is_write_runlog (bool, optional): Enable writing run log. Defaults to True.
+            logging_level: Logging level. Defaults to logging.INFO.
         """
         if hasattr(self, '_run_config'):
             raise ValueError(f"Run configuration is already set.")
@@ -183,6 +185,7 @@ class ProjModelEngine:
             stoch_result_file_id=stoch_result_file_id,
             is_write_runlog=is_write_runlog,
         ))
+        self._logger.setLevel(logging_level)
         return self
 
     def run(
@@ -197,10 +200,7 @@ class ProjModelEngine:
         kwargs = projection_kwargs or {}
 
         if self.time is not None:
-            msg = f"'time={self.time} will be reset to iterate from 0 to {self.MAX_T}."
-            warnings.warn(msg)
-            f, l = get_f_filename_lineno()
-            self._messages.append(f"{f}:{l}: [WARNING] {msg}")
+            self._logger.warning(f"'time={self.time} will be reset to iterate from 0 to {self.MAX_T}.")
 
         exec_start_time = datetime.now()
         try:
@@ -217,7 +217,7 @@ class ProjModelEngine:
             exec_success = True
         except Exception:
             traceback.print_exc()
-            self._messages.append(traceback.format_exc())
+            self._logger.error(traceback.format_exc())
             exec_success = False
         self._dump_runlog(exec_success, exec_start_time, datetime.now())
         return self
@@ -237,10 +237,7 @@ class ProjModelEngine:
                     if f.endswith(remove_pattern):
                         os.remove(f)
                     else:
-                        msg = f"Existing file NOT deleted: '{f}'."
-                        warnings.warn(msg)
-                        f, l = get_f_filename_lineno()
-                        self._messages.append(f"{f}:{l}: [INFO] {msg}")
+                        self._logger.info(f"Existing file NOT deleted: '{f}'.")
         else:
             os.makedirs(self.RESULTS_DIRECTORY_PATH, exist_ok=True)
         self._write_projection_result()
@@ -343,7 +340,7 @@ class ProjModelEngine:
             },
             "environment": get_environ(),
             "results": list(map(str, self._result_files)),
-            "messages": self._messages,
+            "messages": self._handler.logs,
         })
 
         if self._run_config.is_write_runlog:
@@ -411,9 +408,9 @@ class ProjModelEngine:
             filepath = matches[0]
             if len(matches) > 1:
                 ignored = ", ".join(f"'{p}'" for p in matches[1:])
-                f, l = get_f_filename_lineno()
-                self._messages.append(f"{f}:{l}: [INFO] '{filename}': duplicate found in multiple input directories; "
+                self._logger.info(f"'{filename}': duplicate found in multiple input directories; "
                                       f"using '{filepath}' (first match); ignored: {ignored}.")
+
             cache[filename] = filepath
         return filepath
 
@@ -536,7 +533,6 @@ class ProjModelEngine:
                     raise AttributeError(f"Cannot overwrite protected member '{name}'")
             elif name.startswith('_'):
                 raise AttributeError(f"Cannot add a private member (underscore-prefixed) '{name}'.")
-            if not hasattr(self, name) and hasattr(self, "_messages"):
-                f, l = get_f_filename_lineno()
-                self._messages.append(f"{f}:{l}: [INFO] Add member: '{name}' {type(value)}")
+            if not hasattr(self, name) and hasattr(self, "_logger"):
+                self._logger.debug(f"Add member: '{name}' {type(value)}")
         super().__setattr__(name, value)
