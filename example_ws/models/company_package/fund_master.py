@@ -121,13 +121,25 @@ class Fund:
                               f'zero, and all existing assets will be sold to rebalance.')
                 total_size = max(total_size, min_size_tol)
             total_size = -max(total_size, min_size_tol) if total_size < 0.0 else max(total_size, min_size_tol)  # to prevent ZeroDivisionError
-            target_allocations = self._decide_allocations(asset_mix_df=asset_mix_df)
+            self.asset_rec.record_before_rebalance(total_size=total_size)
+            target_amounts = self._decide_allocations(asset_mix_df=asset_mix_df)
+            keys = list(self.allocation_group_strategies.keys())
+            existing_assets_by_group = self.make_assets_by_group(assets=constituents.assets, group_keys=keys,
+                                                                 group_by="allocation_group")
             profile_assets = AssetMaster.profile_from_df(profile_assets_df_dict, model_engine=self.model_engine,
                                                          econ_master=econ_master, fund_id=fund_id).all
-            self.asset_rec.record_before_rebalance(total_size=total_size)
-            rebalance_assets(existing_assets=constituents.assets, profile_assets=profile_assets,
-                             target_allocations=target_allocations, allocation_group_attr_name="allocation_group",
-                             unallocated_cash=self.constituents.unallocated_cash)
+            profile_assets_by_group = self.make_assets_by_group(assets=profile_assets, group_keys=keys,
+                                                                group_by="allocation_group")
+            proceeds = 0.0
+            for key in keys:
+                bucket = rebalance_assets(name=key, measure_name=self.asset_size_measure_name,
+                                          target_amount=target_amounts[key],
+                                          existing_assets=existing_assets_by_group.get(key, None),
+                                          profile_assets=profile_assets_by_group.get(key, None))
+                if bucket.new_assets:
+                    constituents.assets.extend(bucket.new_assets)
+                proceeds += bucket.proceeds
+            constituents.adjust_unallocated_cash_balance(proceeds)
             self.asset_rec.record_after_rebalance()
 
         else:
@@ -146,15 +158,17 @@ class Fund:
                 obj.finalize_period(obj, inv_ret_ad=inv_ret_ad)
         self.liability_rec.record_after_dealing()
 
-    def _decide_allocations(self, asset_mix_df: pd.DataFrame) -> dict[str, tuple[str, float]]:
+    def _decide_allocations(self, asset_mix_df: pd.DataFrame) -> dict[str, float]:
         measure_name = self.asset_size_measure_name
         total_size = self.total_size
         group_strategies = self.allocation_group_strategies
         weight_triplet_dict = self._build_weight_triplet_from_df(asset_mix_df)
-        existing_assets_by_group: dict[str, list[BaseAsset]] = self._make_assets_by_group()
+        existing_assets_by_group: dict[str, list[BaseAsset]] = self.make_assets_by_group(
+            assets=self.constituents.assets, group_by="allocation_group",
+            group_keys=list(self.allocation_group_strategies.keys()))
         residual_amount: float = total_size
         residual_key: str | None = None
-        target_amounts: dict[str, tuple[str, float]] = {}
+        target_amounts: dict[str, float] = {}
         for key, strategy in group_strategies.items():
             wgt_triplet = weight_triplet_dict.get(key, (0.0, 0.0, 0.0))
             size_triplet = total_size * wgt_triplet[0], total_size * wgt_triplet[1], total_size * wgt_triplet[2]
@@ -178,14 +192,14 @@ class Fund:
                     raise ValueError(f"More than one residual groups: '{residual_key}', '{key}'.")
                 residual_key = key
                 continue
-            target_amounts[key] = (measure_name, target_amount)
+            target_amounts[key] = target_amount
             residual_amount -= target_amount
 
         if residual_key is None:
             if abs(residual_amount) > 1e-8:
                 raise ValueError(f"No residual group.")
         else:
-            target_amounts[residual_key] = (measure_name, residual_amount)
+            target_amounts[residual_key] = residual_amount
 
         return target_amounts
 
@@ -212,14 +226,15 @@ class Fund:
             weight_triplet[key] = lower, target, upper
         return weight_triplet
 
-    def _make_assets_by_group(self) -> dict[str, list[BaseAsset]]:
-        keys = list(self.allocation_group_strategies.keys())
-        res: dict[str, list[BaseAsset]] = {key: [] for key in keys}
-        for obj in (self.constituents.assets or []):
-            key: str | None = getattr(obj, "allocation_group", None)
-            if key is not None and key in res:
-                res[key].append(obj)
-        return res
+    @classmethod
+    def make_assets_by_group(cls, assets: list[BaseAsset], group_by: str, group_keys: list[str]
+                             ) -> dict[str, list[BaseAsset]]:
+        assets_by_group: dict[str, list[BaseAsset]] = {key: [] for key in group_keys}
+        for obj in assets:
+            key: str | None = getattr(obj, group_by, None)
+            if key is not None and key in assets_by_group:
+                assets_by_group[key].append(obj)
+        return assets_by_group
 
     def record_on_start(self) -> None:
         self.asset_rec.record_before_dealing(require_cash_flow=False, require_investment_return=False)

@@ -29,6 +29,7 @@ from vates.alm.liabs import (
 from vates.alm.funds import (
     FundConstituents,
     rebalance_assets,
+    RebalancedBucket,
 )
 
 __all__ = [
@@ -56,4 +57,5 @@ __all__ = [
     # funds
     'FundConstituents',
     'rebalance_assets',
+    'RebalancedBucket',
 ]
