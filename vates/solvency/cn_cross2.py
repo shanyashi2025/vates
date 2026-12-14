@@ -231,7 +231,7 @@ def make_mc_module(*, submodule: str | None = None, nonlife_mc_k: float = 1.0) -
         "C-ROSS MC/Credit": {"children": ("Spread", "Counterparty Default"), "agg_func": _credit_risk_agg},
     }
 
-    tree = RiskTree.from_structure(structure=structure, is_lock_structure=True, is_zerofill=True)
+    tree = RiskTree.from_structure(structure=structure, lock_structure=True, zerofill=True)
 
     if submodule is None:
         return tree

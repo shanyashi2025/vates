@@ -15,11 +15,11 @@ class RunConfiguration:
     workspace_directory_path: Path
     input_directory_paths: list[Path] | tuple[Path, ...]
     results_directory_path: Path
-    is_delete_existing_results: bool
-    is_write_proj_result: bool
-    is_write_stoch_result: bool
+    delete_existing_results: bool
+    write_proj_result: bool
+    write_stoch_result: bool
     stoch_result_file_id: str
-    is_write_runlog: bool
+    write_runlog: bool
     max_workers: int
 
     def __post_init__(self):
@@ -35,11 +35,11 @@ class RunConfiguration:
         for d in self.input_directory_paths:
             self.validate_path("input_directory", d, must_absolute=True)
         self.validate_path("results_directory_path", self.results_directory_path, must_absolute=True)
-        self.validate_bool("is_delete_existing_results", self.is_delete_existing_results)
-        self.validate_bool("enable_write_proj_result", self.is_write_proj_result)
-        self.validate_bool("enable_write_stoch_result", self.is_write_stoch_result)
+        self.validate_bool("delete_existing_results", self.delete_existing_results)
+        self.validate_bool("write_proj_result", self.write_proj_result)
+        self.validate_bool("write_stoch_result", self.write_stoch_result)
         self.validate_str("stoch_result_file_id", self.stoch_result_file_id)
-        self.validate_bool("enable_write_runlog", self.is_write_runlog)
+        self.validate_bool("write_runlog", self.write_runlog)
         self.validate_int("max_workers", self.max_workers, value_min=1, value_max=999)
 
     @cached_property
@@ -54,9 +54,9 @@ class RunConfiguration:
     @classmethod
     def make_for_stoch(cls, **kwargs) -> Self:
         unused = dict(
-            is_delete_existing_results=True,
-            is_write_proj_result=False,
-            is_write_stoch_result=False,
+            delete_existing_results=True,
+            write_proj_result=False,
+            write_stoch_result=False,
             stoch_result_file_id="",
             simulation=0,
         )

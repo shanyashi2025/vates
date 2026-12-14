@@ -300,12 +300,12 @@ class EconMaster:
 
         esg_vars = ctx.esg_vars
 
-        # 1. MPD (Marginal Probability of Default)
-        var = esg_vars["MPD"]
+        # 1. CPD (Conditional Probability of Default)
+        var = esg_vars["CPD"]
         ipos_date = var.data.key_to_pos("date_col", date_col)
-        mpd = var.data[var.ipos_term, ipos_date] / var.divby
+        cpd = var.data[var.ipos_term, ipos_date] / var.divby
         if var.compound_freq == 'annual':
-            mpd = 1 - (1 - mpd) ** (1 / 12)
+            cpd = 1 - (1 - cpd) ** (1 / 12)
         elif var.compound_freq == 'monthly':
             pass
         else:
@@ -316,7 +316,7 @@ class EconMaster:
         lgd = var.data[var.ipos_term, ipos_date] / var.divby
 
         econ_obj.update(
-            marginal_prob_of_default=float(mpd),
+            cond_prob_of_default=float(cpd),
             loss_given_default=float(lgd),
         )
 
@@ -419,10 +419,10 @@ class EconMaster:
         default_risks = cls.build_esg_context(
             model_engine=model_engine,
             econ_cls=DefaultRisk,
-            econ_obj_kw=["risk_id", "is_affect_decrement", "exposure_kind"],
+            econ_obj_kw=["risk_id", "affects_decrement", "exposure_kind"],
             esg_params=esg_params.get("default_risks"),
             esg_df=esg_df,
-            variable_spec={"MPD": ["measure", "divby", "compound_freq"],
+            variable_spec={"CPD": ["measure", "divby", "compound_freq"],
                            "LGD": ["measure", "divby"]}
         )
         equity_indices = cls.build_esg_context(

@@ -309,11 +309,11 @@ class Bond(BaseAsset):
 
         default_risk = self._default_risk
         if default_risk is None:
-            mpd, lgd, qty_def, ead = 0, 0, 0, 0
+            cpd, lgd, qty_def, ead = 0, 0, 0, 0
         else:
-            mpd = default_risk.marginal_prob_of_default
+            cpd = default_risk.cond_prob_of_default
             lgd = default_risk.loss_given_default
-            qty_def = (qty_st * mpd) if default_risk.is_affect_decrement else 0
+            qty_def = (qty_st * cpd) if default_risk.affects_decrement else 0
             ead_kind = default_risk.exposure_kind
             if ead_kind == "amortized_cost":
                 ead = amortized_price + coupon + principal  # alternatively, amortized_price_st + interest
@@ -324,10 +324,10 @@ class Bond(BaseAsset):
                                        f"expected ('amortized_cost', 'cash_flow').")
                 ead = 0
 
-        self._coupon = (1 - mpd) * coupon * qty_st
-        self._principal = (1 - mpd) * principal * qty_st
-        self._recovery = mpd * (1 - lgd) * ead * qty_st
-        self._credit_loss = mpd * lgd * ead * qty_st
+        self._coupon = (1 - cpd) * coupon * qty_st
+        self._principal = (1 - cpd) * principal * qty_st
+        self._recovery = cpd * (1 - lgd) * ead * qty_st
+        self._credit_loss = cpd * lgd * ead * qty_st
         self._interest = interest * qty_st
 
         # decrement

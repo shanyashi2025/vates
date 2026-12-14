@@ -860,13 +860,13 @@ class TestLockStructure:
     @pytest.mark.parametrize("arg, expected", [(None, False), (True, True), (False, False)],
                              ids=["inherit", "force-on", "force-off"])
     def test_duplicate_of_an_unlocked_tree(self, tree, arg, expected):
-        assert tree.duplicate(is_lock_structure=arg).is_structure_locked is expected
+        assert tree.duplicate(lock_structure=arg).is_structure_locked is expected
 
     @pytest.mark.parametrize("arg, expected", [(None, True), (True, True), (False, False)],
                              ids=["inherit", "force-on", "force-off"])
     def test_duplicate_of_a_locked_tree(self, tree, arg, expected):
         tree.lock_structure()
-        assert tree.duplicate(is_lock_structure=arg).is_structure_locked is expected
+        assert tree.duplicate(lock_structure=arg).is_structure_locked is expected
 
     def test_a_locked_copy_is_independent_of_its_source(self, tree):
         tree.lock_structure()
@@ -889,9 +889,9 @@ class TestStructureSpec:
         assert set(n.name for n in tree.get_leaf_nodes()) == {"E", "F", "H"}
         assert tree.root._capital_cache is None
         assert tree.is_structure_locked is True
-        tree = RiskTree.from_structure(tree_structure, is_lock_structure=False)
+        tree = RiskTree.from_structure(tree_structure, lock_structure=False)
         assert tree.is_structure_locked is False
-        tree = RiskTree.from_structure(tree_structure, is_zerofill=True)
+        tree = RiskTree.from_structure(tree_structure, zerofill=True)
         assert tree.get_capital() == 0.0
 
     def test_structure_can_replicate_tree(self, tree):

@@ -132,7 +132,7 @@ class StochExecutor:
         input_directories: list[str | Path] | tuple[str | Path, ...] = (),
         results_directory: str | Path = "",
         max_workers: int = 1,
-        is_write_runlog: bool = True,
+        write_runlog: bool = True,
         logging_level=logging.INFO,
     ) -> Self:
         """Set the configuration for a run.
@@ -150,7 +150,7 @@ class StochExecutor:
             results_directory (str | Path, optional): Results directory, relative paths are resolved against
                 `workspace_directory`. Defaults to `{Path.cwd()}`.
             max_workers (int, optional): Max workers. Defaults to 1.
-            is_write_runlog (bool, optional): Enable writing run log. Defaults to True.
+            write_runlog (bool, optional): Enable writing run log. Defaults to True.
             logging_level: Logging level. Defaults to logging.INFO.
         """
         if hasattr(self, '_run_config'):
@@ -169,7 +169,7 @@ class StochExecutor:
             workspace_directory_path=workspace_directory_path,
             input_directory_paths=[workspace_directory_path / d for d in input_directories],  # resolve against workspace_directory
             results_directory_path=workspace_directory_path / Path(results_directory),  # resolve against workspace_directory
-            is_write_runlog=is_write_runlog,
+            write_runlog=write_runlog,
             max_workers=self._apply_max_workers(max_workers),
         ))
         self._logger.setLevel(logging_level)
@@ -248,8 +248,8 @@ class StochExecutor:
                     self._projection
                 ).configure_run(
                     simulation=simulation,
-                    is_write_proj_result=(simulation == self._run_config.simulations[0]),
-                    is_write_stoch_result=True,
+                    write_proj_result=(simulation == self._run_config.simulations[0]),
+                    write_stoch_result=True,
                     stoch_result_file_id=batch_id,
                     start_year=self.START_YEAR,
                     start_month=self.START_MONTH,
@@ -259,8 +259,8 @@ class StochExecutor:
                     workspace_directory=self.WORKSPACE_DIRECTORY_PATH,
                     input_directories=self._run_config.input_directory_paths,
                     results_directory=self.RESULTS_DIRECTORY_PATH,
-                    is_delete_existing_results=False,
-                    is_write_runlog=False,
+                    delete_existing_results=False,
+                    write_runlog=False,
                 )
             except Exception:
                 traceback.print_exc()
@@ -398,7 +398,7 @@ class StochExecutor:
             "messages": self._handler.logs + self._sim_messages,
         })
 
-        if self._run_config.is_write_runlog:
+        if self._run_config.write_runlog:
             output_file = self.RESULTS_DIRECTORY_PATH / f'{self._slug}.runlog.json'
             with open(output_file, 'w', encoding='utf-8') as jsonfile:
                 json.dump(self._runlog, jsonfile, indent=4)

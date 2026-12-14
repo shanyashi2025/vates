@@ -628,7 +628,7 @@ class RiskNode:
         for node in self.leaves:
             node.capital = 0.0
 
-    def duplicate(self, *, with_value: bool = True, is_lock_structure: bool | None = None) -> Self:
+    def duplicate(self, *, with_value: bool = True, lock_structure: bool | None = None) -> Self:
         """
         Return an independent copy of this node and of all its descendants.
 
@@ -643,15 +643,15 @@ class RiskNode:
             with_value: If ``True`` (default), copy the risk capitals as they are
                 currently cached; if ``False``, copy the structure with all
                 capitals cleared.
-            is_lock_structure: Whether the copy is locked: ``None`` (default) copies
+            lock_structure: Whether the copy is locked: ``None`` (default) copies
                 the state of the original, ``True`` or ``False`` forces it.
 
         Returns:
             RiskNode: The copied node, detached from the original tree.
         """
         copied_root = self.from_structure(self.to_structure())
-        is_lock_structure = self._is_structure_locked if is_lock_structure is None else is_lock_structure
-        if is_lock_structure:
+        lock_structure = self._is_structure_locked if lock_structure is None else lock_structure
+        if lock_structure:
             copied_root.lock_structure()
         if with_value:
             for node in copied_root.leaves:
@@ -1080,7 +1080,7 @@ class RiskTree:
         """Set the risk capital of every leaf of the tree to ``0.0``."""
         self._root.zerofill()
 
-    def duplicate(self, *, with_value: bool = True, is_lock_structure: bool | None = None) -> Self:
+    def duplicate(self, *, with_value: bool = True, lock_structure: bool | None = None) -> Self:
         """
         Return an independent copy of the whole tree.
 
@@ -1091,13 +1091,13 @@ class RiskTree:
             with_value: If ``True`` (default), copy the risk capitals as they are
                 currently cached; if ``False``, copy the structure with all
                 capitals cleared.
-            is_lock_structure: Whether the copied tree is locked: ``None`` (default)
+            lock_structure: Whether the copied tree is locked: ``None`` (default)
                 copies the state of the original, ``True`` or ``False`` forces it.
 
         Returns:
             RiskTree: The copied tree, detached from the original one.
         """
-        copied_tree = RiskTree(self._root.duplicate(with_value=with_value, is_lock_structure=is_lock_structure))
+        copied_tree = RiskTree(self._root.duplicate(with_value=with_value, lock_structure=lock_structure))
         return copied_tree
 
     def _describe(self, *, width: int = 80, precision: int = 2, max_depth: int = -1) -> list[str]:
@@ -1176,7 +1176,7 @@ class RiskTree:
 
     @classmethod
     def from_structure(cls, structure: dict[str, dict | RiskNodeSpec], *,
-                       is_lock_structure: bool = True, is_zerofill: bool = True) -> Self:
+                       lock_structure: bool = True, zerofill: bool = True) -> Self:
         """
         Build a tree from a spec dictionary. A convenience for building the hierarchy.
 
@@ -1186,17 +1186,17 @@ class RiskTree:
         Args:
             structure: Mapping of node paths to their spec, as
                 produced by :meth:`export_structure`.
-            is_lock_structure: If ``True`` (default), lock the tree once built.
-            is_zerofill: If ``True`` (default), set the capital of every leaf to ``0.0``.
+            lock_structure: If ``True`` (default), lock the tree once built.
+            zerofill: If ``True`` (default), set the capital of every leaf to ``0.0``.
 
         Returns:
             RiskTree: The built tree.
         """
         root = RiskNode.from_structure(structure)
         tree = RiskTree(root)
-        if is_lock_structure:
+        if lock_structure:
             tree.lock_structure()
-        if is_zerofill:
+        if zerofill:
             tree.zerofill()
         return tree
 

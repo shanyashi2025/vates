@@ -191,9 +191,9 @@ class BondBuilder:
         elif adjust_via == "prob_of_default":
             if self.default_risk is not None:
                 warnings.warn(f"'{self.asset_id}': '{self.default_risk.risk_id}' will be overwritten.")
-            self.default_risk = DefaultRiskParams(risk_id=self.asset_id, is_affect_decrement=False,
+            self.default_risk = DefaultRiskParams(risk_id=self.asset_id, affects_decrement=False,
                                                   loss_given_default=1.0, exposure_kind="cash_flow",
-                                                  marginal_prob_of_default=1 - scale)  # => price = pv * (1 - PD)
+                                                  cond_prob_of_default=1 - scale)  # => price = pv * (1 - PD)
         return self
 
     def calibrate_prob_of_default(self, credit_spread: float) -> Self:
@@ -202,9 +202,9 @@ class BondBuilder:
         to be consistent with the credit spread. Not affects decrement.
 
         The `DefaultRiskParams` are set up using follows parameters:
-            marginal_prob_of_default (MPD): calibrate it to be consistent with `credit_spread`
+            cond_prob_of_default (CPD): calibrate it to be consistent with `credit_spread`
             exposure_at_risk_kind: "cash_flow"
-            is_affect_decrement: False => no decrement
+            affects_decrement: False => no decrement
             loss_given_default (LGD): 1.0 => cash recovery = 0.0
 
         Args:
@@ -219,9 +219,9 @@ class BondBuilder:
         z_spread = pricer.solve_z_spread(self.period, price=price, spot=self._make_spot_rates(plus=0.0))
         pv = pricer.calculate_price(valn_date=self.period, discount_rate_kind="spot",
                                     discount_rate=self._make_spot_rates(plus=z_spread - credit_spread))
-        self.default_risk = DefaultRiskParams(risk_id=self.asset_id, is_affect_decrement=False,
+        self.default_risk = DefaultRiskParams(risk_id=self.asset_id, affects_decrement=False,
                                               loss_given_default=1.0, exposure_kind="cash_flow",
-                                              marginal_prob_of_default=1 - price / pv)  # => price = pv * (1 - PD)
+                                              cond_prob_of_default=1 - price / pv)  # => price = pv * (1 - PD)
         return self
 
     def build(self, pipeline: list[str | tuple[str, dict]] | None = None) -> Bond:

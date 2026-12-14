@@ -15,16 +15,16 @@ class DefaultRiskParams:
 
     Attributes:
         risk_id (str): Default risk identifier.
-        marginal_prob_of_default (float): Marginal Probability of Default (MPD).
+        cond_prob_of_default (float): Conditional Probability of Default (CPD).
         loss_given_default (float): Loss Given Default (LGD).
         exposure_kind (EADKind): Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow".
-        is_affect_decrement (bool): True if default affects decrement.
+        affects_decrement (bool): True if default affects decrement.
     """
 
-    marginal_prob_of_default: float
+    cond_prob_of_default: float
     loss_given_default: float
     exposure_kind: EADKind
-    is_affect_decrement: bool
+    affects_decrement: bool
     risk_id: str = ""
 
 
@@ -50,30 +50,30 @@ class DefaultRisk:
         *,
         model_engine: ProjModelEngine | None = None,
         exposure_kind: EADKind,
-        is_affect_decrement: bool,
+        affects_decrement: bool,
     ) -> None:
         """
         Initialize a DefaultRisk object.
 
         Args:
             risk_id (str): Default risk identifier.
-            is_affect_decrement (bool): True if default affects decrement.
+            affects_decrement (bool): True if default affects decrement.
             exposure_kind (EADKind): Exposure at Default (EAD) kind, "amortized_cost" or "cash_flow".
         """
         self.risk_id: str = risk_id
-        self._params: DefaultRiskParams = DefaultRiskParams(marginal_prob_of_default=0.0, loss_given_default=1.0,
+        self._params: DefaultRiskParams = DefaultRiskParams(cond_prob_of_default=0.0, loss_given_default=1.0,
                                                             exposure_kind=exposure_kind,
-                                                            is_affect_decrement=is_affect_decrement)
+                                                            affects_decrement=affects_decrement)
         tdv_kwargs = {"model_engine": model_engine, "owner": risk_id, "tag": 'default_risk'}
         self.tdv_mpd = make_proj_variable("MPD", **tdv_kwargs)
         self.tdv_lgd = make_proj_variable("LGD", **tdv_kwargs)
         self._last_update: int = self.time or 0
 
     @property
-    def marginal_prob_of_default(self) -> float:
-        """float: Marginal Probability of Default (MPD)."""
+    def cond_prob_of_default(self) -> float:
+        """float: Conditional Probability of Default (CPD)."""
         maybe_raise_on_compare(self._last_update, self.time)
-        return self._params.marginal_prob_of_default
+        return self._params.cond_prob_of_default
 
     @property
     def exposure_kind(self) -> EADKind:
@@ -81,9 +81,9 @@ class DefaultRisk:
         return self._params.exposure_kind
 
     @property
-    def is_affect_decrement(self) -> bool:
+    def affects_decrement(self) -> bool:
         """bool: True if default affects decrement."""
-        return self._params.is_affect_decrement
+        return self._params.affects_decrement
 
     @property
     def loss_given_default(self) -> float:
@@ -91,21 +91,21 @@ class DefaultRisk:
         maybe_raise_on_compare(self._last_update, self.time)
         return self._params.loss_given_default
 
-    def update(self, *, marginal_prob_of_default: float | None = None, loss_given_default: float | None = None,
+    def update(self, *, cond_prob_of_default: float | None = None, loss_given_default: float | None = None,
                ) -> None:
         """
         Update the default risk parameters for the current time step.
 
         Args:
-            marginal_prob_of_default (float): Marginal Probability of Default (MPD).
+            cond_prob_of_default (float): Conditional Probability of Default (CPD).
             loss_given_default (float): Loss Given Default (LGD).
         """
-        if marginal_prob_of_default is not None:
-            self._params.marginal_prob_of_default = marginal_prob_of_default
+        if cond_prob_of_default is not None:
+            self._params.cond_prob_of_default = cond_prob_of_default
         if loss_given_default is not None:
             self._params.loss_given_default = loss_given_default
         t = self.time
-        self.tdv_mpd[t] = self._params.marginal_prob_of_default
+        self.tdv_mpd[t] = self._params.cond_prob_of_default
         self.tdv_lgd[t] = self._params.loss_given_default
         self._last_update = t
 

@@ -136,11 +136,11 @@ class ProjModelEngine:
         workspace_directory: str | Path = Path.cwd(),
         input_directories: list[str | Path] | tuple[str | Path, ...] = (),
         results_directory: str | Path = "",
-        is_delete_existing_results: bool = True,
-        is_write_proj_result: bool = True,
-        is_write_stoch_result: bool = False,
+        delete_existing_results: bool = True,
+        write_proj_result: bool = True,
+        write_stoch_result: bool = False,
         stoch_result_file_id: str = "",
-        is_write_runlog: bool = True,
+        write_runlog: bool = True,
         logging_level = logging.INFO,
     ) -> Self:
         """Set the configuration for a run.
@@ -157,11 +157,11 @@ class ProjModelEngine:
                 relative paths are resolved against `workspace_directory`. Defaults to empty tuple `()`.
             results_directory (str | Path, optional): Results directory, relative paths are resolved against
                 `workspace_directory`. Defaults to `{Path.cwd()}`.
-            is_delete_existing_results (bool, optional): Delete existing results if any. Defaults to True.
-            is_write_proj_result (bool, optional): Enable writing projection result. Defaults to True.
-            is_write_stoch_result (bool, optional): Enable writing stochastic result. Defaults to False.
+            delete_existing_results (bool, optional): Delete existing results if any. Defaults to True.
+            write_proj_result (bool, optional): Enable writing projection result. Defaults to True.
+            write_stoch_result (bool, optional): Enable writing stochastic result. Defaults to False.
             stoch_result_file_id (str, optional): Stochastic result id. Defaults to empty `""`.
-            is_write_runlog (bool, optional): Enable writing run log. Defaults to True.
+            write_runlog (bool, optional): Enable writing run log. Defaults to True.
             logging_level: Logging level. Defaults to logging.INFO.
         """
         if hasattr(self, '_run_config'):
@@ -179,11 +179,11 @@ class ProjModelEngine:
             workspace_directory_path=workspace_directory_path,
             input_directory_paths=[workspace_directory_path / d for d in input_directories],  # resolve against workspace_directory
             results_directory_path=workspace_directory_path / Path(results_directory),  # resolve against workspace_directory
-            is_delete_existing_results=is_delete_existing_results,
-            is_write_proj_result=is_write_proj_result,
-            is_write_stoch_result=is_write_stoch_result,
+            delete_existing_results=delete_existing_results,
+            write_proj_result=write_proj_result,
+            write_stoch_result=write_stoch_result,
             stoch_result_file_id=stoch_result_file_id,
-            is_write_runlog=is_write_runlog,
+            write_runlog=write_runlog,
         ))
         self._logger.setLevel(logging_level)
         return self
@@ -231,7 +231,7 @@ class ProjModelEngine:
 
     def _write_results(self) -> None:
         if self.RESULTS_DIRECTORY_PATH.is_dir():
-            if self._run_config.is_delete_existing_results:
+            if self._run_config.delete_existing_results:
                 remove_pattern = ('.proj.csv', '.stoch.csv', 'stoch.stat.csv', '.runlog.json')
                 for f in glob.glob(str(self.RESULTS_DIRECTORY_PATH / f'{self._slug}*')):
                     if f.endswith(remove_pattern):
@@ -245,7 +245,7 @@ class ProjModelEngine:
 
     def _write_projection_result(self) -> None:
         """Write the projection result."""
-        if not self._run_config.is_write_proj_result:
+        if not self._run_config.write_proj_result:
             return
         variables = self._proj_variable_mgr.filter(tags=self.load_json('__proj_variables__.json', default=None))
         if not variables:
@@ -267,7 +267,7 @@ class ProjModelEngine:
 
     def _write_stochastic_result(self) -> None:
         """Write the stochastic result."""
-        if not self._run_config.is_write_stoch_result:
+        if not self._run_config.write_stoch_result:
             return
         config = self.load_json('__stoch_variables__.json', default=None)
         if config is None:
@@ -290,12 +290,12 @@ class ProjModelEngine:
         file_id = self._run_config.stoch_result_file_id
         file_id += '.' if file_id else ''
         output_file = self.RESULTS_DIRECTORY_PATH / f'{self._slug}.{file_id}stoch.csv'
-        is_write_header = not output_file.is_file()
+        writes_header = not output_file.is_file()
 
         with open(output_file, "a", newline='', encoding='utf-8-sig') as csvfile:
             writer = csv.writer(csvfile)
             sim = self._run_config.simulation
-            if is_write_header:
+            if writes_header:
                 writer.writerow(['simulation', 'owner', 'variable', 'tag', 'constant'] + month_cols + year_cols)
             for v in variables:
                 for label, result in self._proj_variable_mgr.iter_label_result(v):
@@ -343,7 +343,7 @@ class ProjModelEngine:
             "messages": self._handler.logs,
         })
 
-        if self._run_config.is_write_runlog:
+        if self._run_config.write_runlog:
             os.makedirs(self.RESULTS_DIRECTORY_PATH, exist_ok=True)
             output_file = self.RESULTS_DIRECTORY_PATH / f'{self._slug}.runlog.json'
             with open(output_file, 'w', encoding='utf-8') as jsonfile:

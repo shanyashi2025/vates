@@ -19,14 +19,14 @@
     },
     "default_risks": {
         "variable_default_attribute": {
-            "MPD": {"measure": "MPD_PC", "divby": 100, "compound_freq": "monthly"},
+            "CPD": {"measure": "CPD_PC", "divby": 100, "compound_freq": "monthly"},
             "LGD": {"measure": "LGD_PC", "divby": 100}
         },
         "instruments": [
-            {"risk_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "is_affect_decrement": true,
+            {"risk_id": "AAA", "economy": "CNY", "class": "RATING_AAA", "affects_decrement": true,
                 "exposure_kind": "amortized_cost"
             },
-            {"risk_id": "AA", "economy": "CNY", "class": "RATING_AA", "is_affect_decrement": true,
+            {"risk_id": "AA", "economy": "CNY", "class": "RATING_AA", "affects_decrement": true,
                 "exposure_kind":  "amortized_cost"
             }
         ]
