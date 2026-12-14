@@ -27,7 +27,7 @@ class Bond(BaseAsset):
         _amortizer (BondAmortizer): Bond amortization calculator.
         _pricer (BondPricer): Bond pricer.
     """
-    __slots__ = ('_qty', '_params', '_market_price', '_amortized_price', '_yield_curve', 'extra_spread', '_aci', '_aci_day_adj',
+    __slots__ = ('_qty', '_params', '_market_price', '_amortized_price', '_yield_curve', 'extra_spread', '_aci',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest',
                  '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer',
                  'tdv_qty_default', 'tdv_qty_maturity', 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_extra_spread',
@@ -58,7 +58,6 @@ class Bond(BaseAsset):
         bond_cash_flow: BondCashFlow | None = None,
         default_risk: DefaultRisk | DefaultRiskParams | None = None,
         entry_date: pd.Period | None = None,
-        accrued_interest_per_unit: float | None = None,
         **kwargs
     ):
         """
@@ -81,10 +80,6 @@ class Bond(BaseAsset):
             extra_spread (float): Extra spread applied on top of the yield curve.
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
-            accrued_interest_per_unit (float | None): Actual accrued interest (per-unit) at initialization;
-                the difference from the model-calculated amount is carried as a fixed adjustment across projection
-                periods. Use it to account for month-end accrual omitted by monthly stepping. None leaves the
-                model-calculated amount unchanged.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
                          attr_aliases=attr_aliases, **kwargs)
@@ -122,12 +117,7 @@ class Bond(BaseAsset):
                     f"Bond {asset_id}: market_price {self._market_price:.4f} != calculated {calc_price:.4f} "
                     f"(extra_spread={extra_spread:.6f}).")
         self.extra_spread: float = extra_spread
-        if accrued_interest_per_unit is None or math.isnan(accrued_interest_per_unit):
-            self._aci: float = self._cash_flow_gen.get_accrued_interest(self.period)
-            self._aci_day_adj: float = 0
-        else:
-            self._aci: float = accrued_interest_per_unit
-            self._aci_day_adj: float = self._aci - self._cash_flow_gen.get_accrued_interest(self.period)
+        self._aci: float = self._cash_flow_gen.get_accrued_interest(self.period)
 
         # Initialize TDepVariable
         create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='bond')
@@ -161,6 +151,10 @@ class Bond(BaseAsset):
         self.tdv_market_value_ad[t] = self._market_price * self._qty
         self.tdv_amortized_cost_ad[t] = self._amortized_price * self._qty
         self.tdv_accrued_interest_ad[t] = self._aci * self._qty
+
+    @property
+    def params(self) -> BondParameters:
+        return self._params
 
     @property
     def qty(self) -> float:
@@ -221,6 +215,23 @@ class Bond(BaseAsset):
         """float: Accrued interest of the bond asset."""
         return self._aci * self._qty
 
+    @transition(require_all=AssetPhase.ROLLED)
+    def get_accrued_interest(self, day_adj: float | None = None) -> float:
+        """
+        Get the accrued interest (ex-coupon) as at end of a specific month.
+
+        Args:
+            day_adj (float): A number between 0 and 1 to take into account the day adjustment for coupon interest
+                accrual at month end; 0 and 1 means that coupon day is at the beginning and end of month, respectively.
+                If omitted (None), will use `params.maturity.day / ref_date.days_in_month`.
+        Returns:
+            float: Accrued interest (ex-coupon) as at end of the month.
+
+        Raises:
+            ValueError: If `day_adj` is not between 0 and 1.
+        """
+        return self.cash_flow_generator.get_accrued_interest(self.period, day_adj=day_adj) * self._qty
+
     def get_amortization_rate(self, kind: Literal["nominal", "effective"]) -> float:
         return self._amortizer.get_amortization_rate(kind=kind)
 
@@ -236,14 +247,14 @@ class Bond(BaseAsset):
 
     @property
     def os_term_m(self) -> int | None:
-        if self._params.issue_date <= self.period <= self._params.maturity_date:
-            return (self._params.maturity_date - self.period).n  # gives: n, n-1, ..., 1, 0 during lifespan
+        if self._params.issue_ym <= self.period <= self._params.maturity_ym:
+            return (self._params.maturity_ym - self.period).n  # gives: n, n-1, ..., 1, 0 during lifespan
         return None
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
         maybe_raise_on_compare(at, must_in=("bop", "eop"))
-        return (self._params.issue_date <= self.period < self._params.maturity_date) if at == "eop" else (
-                self._params.issue_date < self.period <= self._params.maturity_date)
+        return (self._params.issue_ym <= self.period < self._params.maturity_ym) if at == "eop" else (
+                self._params.issue_ym < self.period <= self._params.maturity_ym)
 
     def _calculate_price(self) -> float:
         if math.isclose(self.extra_spread, 0.0):
@@ -332,14 +343,14 @@ class Bond(BaseAsset):
 
         # decrement
         qty = qty_st - qty_def  # survival
-        qty, qty_mat = (0, qty) if (p == self._params.maturity_date) else (qty, 0)
+        qty, qty_mat = (0, qty) if (p == self._params.maturity_ym) else (qty, 0)
 
         # store calculated results
         self._qty = qty
         self._cash_flow = self._coupon + self._principal + self._recovery
         self._amortized_price = amortized_price
         self._market_price = self._calculate_price()
-        self._aci = self._cash_flow_gen.get_accrued_interest(p) + self._aci_day_adj
+        self._aci = self._cash_flow_gen.get_accrued_interest(p)
 
         # Update arrays
         self.tdv_extra_spread[t] = self.extra_spread

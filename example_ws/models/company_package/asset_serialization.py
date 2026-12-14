@@ -133,8 +133,10 @@ class BondRecord:
     def from_df(cls, df: pd.DataFrame) -> list[Self]:
         if "entry_date" not in df.columns:
             df["entry_date"] = df["valuation_date"]
-        for col in ("valuation_date", "issue_date", "maturity_date", "entry_date"):
+        for col in ("valuation_date", "entry_date"):
             df[col] = pd.PeriodIndex(df[col], freq="M")
+        for col in ("issue_date", "maturity_date"):
+            df[col] = pd.PeriodIndex(df[col], freq="D")
         return _df_to_dc(df, cls)
 
     @classmethod

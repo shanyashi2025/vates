@@ -28,7 +28,7 @@ class EquityOption(BaseAsset):
         volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
         q (float): Dividend yield assumption (continuously compounded).
     """
-    __slots__ = ('_qty', '_call_put', '_exercise_date', '_price', '_stock_price', '_strike_price', '_equity_index',
+    __slots__ = ('_qty', '_call_put', '_exercise_date', '_exercise_ym', '_price', '_stock_price', '_strike_price', '_equity_index',
                  '_index_return_kind', '_rf_curve', '_volatility', '_cash_flow', '_payoff', '_purchase_amount', '_sale_proceeds',
                  'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_payoff', 'tdv_stock_price', 'tdv_price',
                  'tdv_volatility', 'tdv_q', 'q',
@@ -82,6 +82,7 @@ class EquityOption(BaseAsset):
         self._qty: float = qty
         self._call_put: Literal["call", "put"] = call_put.lower()
         self._exercise_date: pd.Period = exercise_date
+        self._exercise_ym: pd.Period = pd.Period(exercise_date, freq="M")
         self._price: float = price
         self._stock_price: float = stock_price
         self._strike_price: float = strike_price
@@ -144,8 +145,12 @@ class EquityOption(BaseAsset):
         return self.tdv_qty_bd[self.time]
 
     @property
+    def exercise_date(self) -> pd.Period:
+        return self._exercise_date
+
+    @property
     def os_term_m(self) -> int:
-        return max((self._exercise_date - self.period).n, 0)
+        return max((self._exercise_ym - self.period).n, 0)
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
         maybe_raise_on_compare(at, must_in=("bop", "eop"))

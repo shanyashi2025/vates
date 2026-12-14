@@ -1,3 +1,4 @@
+from functools import cached_property
 import math
 import numpy as np
 import pandas as pd
@@ -9,7 +10,7 @@ from typing import Self, Literal
 from vates.finmath import convert_interest_rates, solve_ytm, solve_z_spread
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class BondParameters:
     """
     Data class to hold bond parameters.
@@ -54,13 +55,21 @@ class BondParameters:
             elif self.issue_price > self.face_value:
                 warnings.warn(f"Zero coupon bond: issue price ({self.issue_price:.4f}) > face value ({self.face_value:.4f}).")
 
-    @property
+    @cached_property
+    def issue_ym(self) -> pd.Period:
+        return pd.Period(self.issue_date, freq="M")
+
+    @cached_property
+    def maturity_ym(self) -> pd.Period:
+        return pd.Period(self.maturity_date, freq="M")
+
+    @cached_property
     def coupon_interval(self) -> int:
         return (12 // self.coupon_frequency) if (self.coupon_frequency != 0) else 0
 
-    @property
+    @cached_property
     def lifespan_in_months(self) -> int:
-        return (self.maturity_date - self.issue_date).n
+        return (self.maturity_ym - self.issue_ym).n
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,7 +176,7 @@ class BondCashFlowGenerator:
         Returns:
             float: Coupon payment for the month.
         """
-        age_in_month = (ref_date - self.params.issue_date).n
+        age_in_month = (ref_date - self.params.issue_ym).n
         if 0 < age_in_month <= self.params.lifespan_in_months:
             return float(self._bond_cash_flow.coupon[age_in_month - 1])
         return 0.0
@@ -182,25 +191,38 @@ class BondCashFlowGenerator:
         Returns:
             float: Principal payment for the month.
         """
-        age_in_month = (ref_date - self.params.issue_date).n
+        age_in_month = (ref_date - self.params.issue_ym).n
         if 0 < age_in_month <= self.params.lifespan_in_months:
             return float(self._bond_cash_flow.principal[age_in_month - 1])
         return 0.0
 
-    def get_accrued_interest(self, ref_date: pd.Period) -> float:
+    def get_accrued_interest(self, ref_date: pd.Period, day_adj: float | None = None) -> float:
         """
         Get the accrued interest (ex-coupon) as at end of a specific month.
 
         Args:
             ref_date (pd.Period): The date for which to calculate coupon.
-
+            day_adj (float): A number between 0 and 1 to take into account the day adjustment for coupon interest
+                accrual at month end; 0 and 1 means that coupon day is at the beginning and end of month, respectively.
+                If omitted (None), will use `params.maturity.day / ref_date.days_in_month`.
         Returns:
             float: Accrued interest (ex-coupon) as at end of the month.
+
+        Raises:
+            ValueError: If `day_adj` is not between 0 and 1.
         """
-        age_in_month = (ref_date - self.params.issue_date).n
-        if 0 < age_in_month < self.params.lifespan_in_months:
-            return float(self._bond_cash_flow.accrued_interest[age_in_month - 1])
-        return 0.0
+        age_in_month = (ref_date - self.params.issue_ym).n
+        if not (0 < age_in_month < self.params.lifespan_in_months):
+            return 0.0
+        if day_adj is None:
+            day_adj = min(self.params.maturity_date.day / ref_date.days_in_month, 1)
+        elif not (0 <= day_adj <= 1):
+            raise ValueError(f"day_adj: {day_adj} is not between 0 and 1.")
+        aci0 = self._bond_cash_flow.accrued_interest[age_in_month - 1]
+        if math.isclose(day_adj, 1):
+            return aci0
+        aci1 = self._bond_cash_flow.accrued_interest[age_in_month]
+        return aci0 * day_adj + aci1 * (1 - day_adj)
 
     def get_future_cash_flow(self, ref_date: pd.Period) -> npt.NDArray[np.float64]:
         """
@@ -212,7 +234,7 @@ class BondCashFlowGenerator:
         Returns:
             npt.NDArray[np.float64]: Array of future cash flows (t+1, t+2, ...), `np.zeros(0)` for matured or not yet issued.
         """
-        age_in_month = (ref_date - self.params.issue_date).n
+        age_in_month = (ref_date - self.params.issue_ym).n
         if 0 <= age_in_month < self.params.lifespan_in_months:
             return self._total_cash_flow[age_in_month:]
         return np.zeros(0)
@@ -241,7 +263,7 @@ class BondAmortizer:
     def amortize(self, start_date: pd.Period, start_price: float) -> None:
         cash_flow = self._cash_flow_gen.get_future_cash_flow(start_date)
         amort_rate = solve_ytm(target_pv=start_price, cash_flow=cash_flow, freq=1, initial_guess=self._params.coupon_rate)
-        n = (start_date - self._params.issue_date).n
+        n = (start_date - self._params.issue_ym).n
         n_months = self._params.lifespan_in_months
         prices = np.full(n_months + 1, fill_value=np.nan)
         interests = np.full(n_months + 1, fill_value=np.nan)
@@ -255,13 +277,13 @@ class BondAmortizer:
         self._interests = interests
 
     def get_price(self, ref_date: pd.Period) -> float:
-        age_in_month = (ref_date - self._params.issue_date).n
+        age_in_month = (ref_date - self._params.issue_ym).n
         if 0 <= age_in_month <= self._params.lifespan_in_months:
             return self._prices[age_in_month] if (self._prices is not None) else float('nan')
         return 0.0
 
     def get_interest(self, ref_date: pd.Period) -> float:
-        age_in_month = (ref_date - self._params.issue_date).n
+        age_in_month = (ref_date - self._params.issue_ym).n
         if 0 <= age_in_month <= self._params.lifespan_in_months:
             return self._interests[age_in_month] if (self._interests is not None) else float('nan')
         return 0.0

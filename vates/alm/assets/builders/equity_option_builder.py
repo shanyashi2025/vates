@@ -68,6 +68,7 @@ class EquityOptionBuilder:
         self.entry_date: pd.Period | None = entry_date
         self.call_put: Literal["call", "put"] = call_put
         self.exercise_date: pd.Period = exercise_date
+        self.exercise_ym: pd.Period = pd.Period(exercise_date, freq="M")
         self.qty: float = qty
         self.stock_price: float = stock_price
         self.strike_price: float = strike_price
@@ -84,7 +85,7 @@ class EquityOptionBuilder:
 
     @property
     def os_term_m(self) -> int:
-        return (self.exercise_date - self.period).n
+        return (self.exercise_ym - self.period).n
 
     def calculate_market_price(self) -> Self:
         """

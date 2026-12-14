@@ -292,7 +292,7 @@ class AssetMaster:
             bond_cash_flow = cls.match_bond_cash_flow(
                 bond_cash_flow_id=rec.bond_cash_flow_id,
                 df=bond_cash_flow_df,
-                n_months = (rec.maturity_date - rec.issue_date).n,
+                n_months = (pd.Period(rec.maturity_date, freq="M") - pd.Period(rec.issue_date, freq="M")).n,
             )
 
             if pd.isna(rec.build_pipeline):
