@@ -102,7 +102,7 @@ class EquityOption(BaseAsset):
                 call_put=call_put, s=stock_price, k=strike_price, r=self._r, q=q, sigma=volatility, tau=self.os_term_m / 12)
             if not math.isclose(self._price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
                 msg = f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}."
-                if GLOBAL_CHECK_MODE == CheckMode.ERROR:
+                if GLOBAL_CHECK_MODE == CheckMode.RAISE:
                     raise ValueError(msg)
                 warnings.warn(msg)
         self.volatility: float = volatility
@@ -227,22 +227,26 @@ class EquityOption(BaseAsset):
         )
 
     @transition(require_all=AssetPhase.ROLLED)
-    def buy_proportion(self, *args, **kwargs) -> None:
+    def buy_proportion(self, check_mode: CheckMode = GLOBAL_CHECK_MODE, *args, **kwargs) -> None:
         """
         Not allowed for equity option. Raises NotImplementedError.
+
+        Args:
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         Raises:
             NotImplementedError: Always.
         """
-        GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
+        check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
 
     @transition(require_all=AssetPhase.ROLLED)
-    def sell_proportion(self, proportion: float) -> None:
+    def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Sell a proportion of the equity option asset.
 
         Args:
             proportion (float): Proportion to sell.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         Raises:
             ValueError: If propn is negative.
@@ -250,10 +254,10 @@ class EquityOption(BaseAsset):
         if not self.is_alive("eop") or math.isclose(proportion, 0):
             return
         if proportion < 0:
-            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
             return
         if proportion > 1:
-            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
             return
         qty = self._qty * proportion
         self._qty -= qty
@@ -263,17 +267,18 @@ class EquityOption(BaseAsset):
         self.tdv_market_value_ad[t] = self.market_value
         self.tdv_sale_proceeds[t] = self._sale_proceeds
 
-    def buy_profile(self, scale: float) -> Self | None:
+    def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
         Scale the equity option profile by a factor, positive/negative scale represents long/short.
 
         Args:
             scale (float): Scaling factor.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         if not self.is_alive("eop") or math.isclose(scale, 0):
             return None
         if scale < 0:
-            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
             return None
         self._qty *= scale
         self._purchase_amount = self._price * self._qty
@@ -325,3 +330,14 @@ class EquityOption(BaseAsset):
     def retrieve_cash_flow(self, t: int) -> float:
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
+
+    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
+        if mode == CheckMode.IGNORE or self.time == 0:
+            return
+        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
+                            rel_tol=rel_tol, abs_tol=abs_tol):
+            mode.emit(
+                f"time {self.time} - {self._asset_id} - FAILED: "
+                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
+                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")

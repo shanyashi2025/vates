@@ -134,14 +134,17 @@ class Cash(BaseAsset):
         """
         self.adjust_nominal(self._nominal * -proportion)
 
-    def buy_profile(self, *args, **kwargs) -> None:
+    def buy_profile(self, check_mode: CheckMode = GLOBAL_CHECK_MODE, *args, **kwargs) -> None:
         """
         Not allowed for cash. Raises NotImplementedError.
+
+        Args:
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         Raises:
             NotImplementedError: Always.
         """
-        GLOBAL_CHECK_MODE.emit("Not applicable for 'Cash' instance.", errortype=NotImplementedError)
+        check_mode.emit("Not applicable for 'Cash' instance.", errortype=NotImplementedError)
 
     @property
     def market_value(self) -> float:
@@ -185,9 +188,8 @@ class Cash(BaseAsset):
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
 
-    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8,
-                *args, **kwargs):
-        if mode == CheckMode.BYPASS or self.time == 0:
+    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
+        if mode == CheckMode.IGNORE or self.time == 0:
             return
         if not math.isclose(self.market_value_prev + self.interest - self.cash_flow, self.market_value_bd,
                             rel_tol=rel_tol, abs_tol=abs_tol):

@@ -102,17 +102,18 @@ class Equity(BaseAsset):
         self.tdv_historical_cost_ad[t] = self._historical_cost
 
     @transition(require_all=AssetPhase.ROLLED)
-    def buy_proportion(self, proportion: float) -> None:
+    def buy_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Buy a proportion of the equity asset.
 
         Args:
             proportion (float): Proportion to buy.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         if math.isclose(proportion, 0):
             return
         if proportion < 0:
-            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy negative proportion: {proportion:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative proportion: {proportion:.4f}.")
             return
         amount = self._market_value * proportion
         self._purchase_amount += amount
@@ -124,20 +125,21 @@ class Equity(BaseAsset):
         self.tdv_purchase_amount[t] = self._purchase_amount
 
     @transition(require_all=AssetPhase.ROLLED)
-    def sell_proportion(self, proportion: float) -> None:
+    def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Sell a proportion of the equity asset. Historical cost is calculated on Pro Rata basis.
 
         Args:
             proportion (float): Proportion to sell.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         if math.isclose(proportion, 0):
             return
         if proportion < 0:
-            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
             return
         if proportion > 1:
-            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
             return
         amount = self._market_value * proportion
         self._sale_proceeds += amount
@@ -156,21 +158,22 @@ class Equity(BaseAsset):
     def sale_proceeds(self) -> float:
         return self._sale_proceeds
 
-    def buy_profile(self, scale: float) -> Self | None:
+    def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
         Scale the equity profile by a factor.
 
         Args:
             scale (float): Scaling factor.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         if math.isclose(scale, 0):
             return None
         if scale < 0:
-            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
             return None
         if not math.isclose(self._market_value, self._historical_cost, rel_tol=1e-6, abs_tol=1e-8):
-            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy profile, market value {self._market_value:.4f}"
-                                   f" != historical cost {self._historical_cost:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy profile, market value {self._market_value:.4f}"
+                            f" != historical cost {self._historical_cost:.4f}.")
             return None
         amount = self._nonzero(self._market_value * scale)
         self._market_value = amount
@@ -230,9 +233,8 @@ class Equity(BaseAsset):
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
 
-    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8,
-                *args, **kwargs):
-        if mode == CheckMode.BYPASS or self.time == 0:
+    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
+        if mode == CheckMode.IGNORE or self.time == 0:
             return
         if not math.isclose(self.cash_flow, self.dividend, rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(

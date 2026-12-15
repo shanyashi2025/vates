@@ -6,7 +6,7 @@ from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 def maybe_raise_on_compare(v, /, must_eq=None, *, must_ne=None, must_lt=None, must_le=None,
                            must_gt=None, must_ge=None, must_in: Iterable | None = None, must_ni: Iterable | None = None,
                            mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
-    if mode is CheckMode.BYPASS:
+    if mode is CheckMode.IGNORE:
         return
 
     errors = []

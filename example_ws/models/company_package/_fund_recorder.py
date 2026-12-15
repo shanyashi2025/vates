@@ -9,7 +9,7 @@ from vates.alm.funds._object_list import ObjectList
 from vates.alm.assets.asset_base import BaseAsset
 from vates.alm.liabs.liability_base import BaseLiability
 
-_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "raise"
+_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.IGNORE else "raise"
 
 
 @time_synchronized("model_engine")

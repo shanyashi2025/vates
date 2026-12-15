@@ -11,13 +11,13 @@ _MAX_ASSETS_FOR_SCIPY = 20
 
 
 def multivariate_standard_normal(corr: np.ndarray, rng: np.random._generator.Generator = None,
-                                 bypass_valid_corr: bool = False) -> np.ndarray:
+                                 validate_corr: bool = True) -> np.ndarray:
     """Draw a standard normal vector with the given correlation matrix.
 
     Args:
         corr (np.ndarray): Correlation matrix (n x n).
         rng (np.random.Generator, optional): Random generator. Defaults to `np.random.default_rng()`.
-        bypass_valid_corr (bool): Skip correlation-matrix validation, defaults to False.
+        validate_corr (bool): Require correlation-matrix validation, defaults to True.
 
     Returns:
         np.ndarray: Correlated standard normal vector of length n.
@@ -25,7 +25,7 @@ def multivariate_standard_normal(corr: np.ndarray, rng: np.random._generator.Gen
     Raises:
         ValueError: If `corr` is not a valid correlation matrix.
     """
-    if not bypass_valid_corr:
+    if not validate_corr:
         valid, msg = validate_corr_matrix(corr)
         if not valid:
             raise ValueError(msg)

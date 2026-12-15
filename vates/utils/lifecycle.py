@@ -29,7 +29,7 @@ Example:
 
 Notes:
     :func:`transition` resolves the check mode at *decoration time*. When the
-    resolved mode is ``CheckMode.BYPASS`` it returns the decorated function
+    resolved mode is ``CheckMode.IGNORE`` it returns the decorated function
     unchanged, so production pays no dispatch cost and no phases are recorded.
     This assumes ``CHECK_MODE`` is fixed at import (it is read from the
     environment once); do not toggle it at runtime, and do not branch production
@@ -124,7 +124,7 @@ class Lifecycle(Generic[T]):
         self._validate_time(t)
 
         mode = self._resolve_mode(check_mode)
-        if mode is CheckMode.BYPASS:
+        if mode is CheckMode.IGNORE:
             return
         if self._last.get(phase) != t:
             return
@@ -141,7 +141,7 @@ class Lifecycle(Generic[T]):
                  check_mode: CheckMode | None) -> None:
         self._validate_time(t)
         mode = self._resolve_mode(check_mode)
-        if mode is CheckMode.BYPASS:
+        if mode is CheckMode.IGNORE:
             return
 
         if all_:
@@ -240,7 +240,7 @@ def transition(*, require_all: T | Iterable[T] | None = None,
     ``obj.time`` and a :class:`Lifecycle` at ``obj.<lifecycle_attr>`` (default
     ``obj._lc``).
 
-    When the resolved check mode is ``CheckMode.BYPASS`` this returns the
+    When the resolved check mode is ``CheckMode.IGNORE`` this returns the
     function unchanged (no wrapper, no phase recording). Otherwise the phases
     and the mode are precomputed at decoration time, so the wrapper performs no
     normalization or type checking on the hot path; bad phases fail at import.
@@ -265,7 +265,7 @@ def transition(*, require_all: T | Iterable[T] | None = None,
         raise ValueError("Only one of 'require_all' and 'require_any' may be given.")
 
     mode = Lifecycle._resolve_mode(check_mode)
-    if mode is CheckMode.BYPASS:
+    if mode is CheckMode.IGNORE:
         def identity(func):
             return func
         return identity

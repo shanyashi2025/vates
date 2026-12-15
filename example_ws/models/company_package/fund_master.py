@@ -272,7 +272,7 @@ class Fund:
 
     def asset_control(self):
         for obj in self.constituents.assets:
-            obj.control()
+            obj.validate()
 
     def liability_roll_forward(self) -> None:
         inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", basis="FAV")

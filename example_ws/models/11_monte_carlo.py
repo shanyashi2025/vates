@@ -47,7 +47,7 @@ def project_portfolios(model: ProjModelEngine, risk_free_rate, n_assets, mu, sig
         dt = 1 / 12
 
         if n_assets > 1:
-            z = vates.finmath.multivariate_standard_normal(corr_matrix, rng=model.rng, bypass_valid_corr=True)
+            z = vates.finmath.multivariate_standard_normal(corr_matrix, rng=model.rng, validate_corr=False)
         else:
             z = model.rng.standard_normal(1)  # note: standard_normal(1) >> np.ndarray, standard_normal(0) >> float
 

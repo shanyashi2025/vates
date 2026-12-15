@@ -85,10 +85,6 @@ class BaseLiability(ABC):
         """
         pass
 
-    def require_lifecycle(self, phase: LiabilityPhase, t: int | None = None):
-        t = t if t is not None else self.time
-        maybe_raise_on_compare(self._lc[phase], t)
-
     def __getattr__(self, name):
         try:
             aliases = object.__getattribute__(self, "_attr_aliases")

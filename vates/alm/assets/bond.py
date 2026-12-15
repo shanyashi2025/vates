@@ -58,6 +58,7 @@ class Bond(BaseAsset):
         bond_cash_flow: BondCashFlow | None = None,
         default_risk: DefaultRisk | DefaultRiskParams | None = None,
         entry_date: pd.Period | None = None,
+        check_mode: CheckMode = GLOBAL_CHECK_MODE,
         **kwargs
     ):
         """
@@ -113,9 +114,8 @@ class Bond(BaseAsset):
             calc_price = self._pricer.calculate_price(self.period, discount_rate=self._yield_curve.spot + extra_spread,
                                                       discount_rate_kind="spot")
             if not math.isclose(self._market_price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                GLOBAL_CHECK_MODE.emit(
-                    f"Bond {asset_id}: market_price {self._market_price:.4f} != calculated {calc_price:.4f} "
-                    f"(extra_spread={extra_spread:.6f}).")
+                check_mode.emit(f"Bond {asset_id}: market_price {self._market_price:.4f} != calculated {calc_price:.4f}"
+                                f" (extra_spread={extra_spread:.6f}).")
         self.extra_spread: float = extra_spread
         self._aci: float = self._cash_flow_gen.get_accrued_interest(self.period)
 
@@ -291,13 +291,15 @@ class Bond(BaseAsset):
         self._sale_proceeds = 0.0
 
     @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
-    def roll_forward(self, *, extra_spread: float | None = None, **kwargs) -> None:
+    def roll_forward(self, *, extra_spread: float | None = None, check_mode: CheckMode = GLOBAL_CHECK_MODE,
+                     **kwargs) -> None:
         """
         Roll the bond forward one period, updating quantity, prices, and cash flows.
 
         Args:
             extra_spread (float | None): Extra (or residual) spread applied on top of rates based on the risk-free curve
                 and `Spread` assumption; if None, the previous value is retained.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         """
         t, p = self.time, self.period
@@ -331,8 +333,8 @@ class Bond(BaseAsset):
             elif ead_kind == "cash_flow":
                 ead = coupon + principal
             else:
-                GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: unknown EAD kind '{ead_kind}', "
-                                       f"expected ('amortized_cost', 'cash_flow').")
+                check_mode.emit(f"{self._asset_id}: unknown EAD kind '{ead_kind}', expected "
+                                f"('amortized_cost', 'cash_flow').")
                 ead = 0
 
         self._coupon = (1 - cpd) * coupon * qty_st
@@ -413,22 +415,26 @@ class Bond(BaseAsset):
         """float: Current-period interest (amortization basis)"""
         return self._interest
 
-    def buy_proportion(self, *args, **kwargs) -> None:
+    def buy_proportion(self, check_mode: CheckMode = GLOBAL_CHECK_MODE, *args, **kwargs) -> None:
         """
         Not allowed for bonds. Raises NotImplementedError.
+
+        Args:
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         Raises:
             NotImplementedError: Always.
         """
-        GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
+        check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
 
     @transition(require_all=AssetPhase.ROLLED)
-    def sell_proportion(self, proportion: float) -> None:
+    def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Sell a proportion of existing bonds.
 
         Args:
             proportion (float): Proportion to sell.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         Raises:
             ValueError: If propn is negative.
@@ -436,10 +442,10 @@ class Bond(BaseAsset):
         if not self.is_alive("eop") or math.isclose(proportion, 0):
             return
         if proportion < 0:
-            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
             return
         if proportion > 1:
-            GLOBAL_CHECK_MODE.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
             return
         qty = self._qty * proportion
         self._qty -= qty
@@ -451,12 +457,13 @@ class Bond(BaseAsset):
         self.tdv_sale_proceeds[t] = self._sale_proceeds
         self.tdv_accrued_interest_ad[t] = self.accrued_interest
 
-    def buy_profile(self, scale: float) -> Self | None:
+    def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
         Scale the bond profile by a factor.
 
         Args:
             scale (float): Scaling factor.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
 
         Raises:
             ValueError: If scale is negative.
@@ -464,11 +471,11 @@ class Bond(BaseAsset):
         if not self.is_alive("eop") or math.isclose(scale, 0):
             return None
         if scale < 0:
-            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
             return None
         if not math.isclose(self._amortized_price, self._market_price, rel_tol=1e-6, abs_tol=1e-8):
-            GLOBAL_CHECK_MODE.emit(f"'{self._asset_id}': can not buy profile, market price {self._market_price:.4f}"
-                                   f" != amortized price {self._amortized_price:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy profile, market price {self._market_price:.4f}"
+                            f" != amortized price {self._amortized_price:.4f}.")
             return None
         self._qty *= scale
         self._purchase_amount = self._market_price * self._qty
@@ -494,8 +501,8 @@ class Bond(BaseAsset):
         maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         return self.tdv_cash_flow[t]
 
-    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8, *args, **kwargs):
-        if mode == CheckMode.BYPASS or self.time == 0:
+    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
+        if mode == CheckMode.IGNORE or self.time == 0:
             return
         if not math.isclose(self.cash_flow, self.coupon + self.principal + self.recovery,
                             rel_tol=rel_tol, abs_tol=abs_tol):

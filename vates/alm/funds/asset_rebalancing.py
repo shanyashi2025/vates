@@ -1,5 +1,6 @@
 import math
 import warnings
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -7,14 +8,14 @@ from vates.global_conf import CheckMode, GLOBAL_CHECK_MODE
 from vates.alm.assets import BaseAsset
 from vates.alm.funds._object_list import ObjectList
 
-_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "raise"
+_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.IGNORE else "raise"
 
 
 class _AllocationBucket:
     __slots__ = ('name', 'target_amount', 'measure_name', 'existing_assets', 'profile_assets', 'new_assets', 'proceeds')
 
-    def __init__(self, *, name: str, measure_name: str, target_amount: float, existing_assets: list[BaseAsset],
-                 profile_assets: list[BaseAsset]):
+    def __init__(self, *, name: str, measure_name: str, target_amount: float, existing_assets: Iterable[BaseAsset],
+                 profile_assets: Iterable[BaseAsset]):
         self.name: str = name
         self.measure_name: str = measure_name
         self.target_amount: float = target_amount
@@ -84,7 +85,7 @@ class _AllocationBucket:
 
 @dataclass(slots=True, frozen=True)
 class RebalancedBucket:
-    existing_assets: list[BaseAsset] | None
+    existing_assets: Iterable[BaseAsset] | None
     new_assets: list[BaseAsset] | None
     proceeds: float
 
@@ -94,8 +95,8 @@ def rebalance_assets(
     name: str = "untitled",
     measure_name: str,
     target_amount: float,
-    existing_assets: list[BaseAsset] | None,
-    profile_assets: list[BaseAsset] | None = None,
+    existing_assets: Iterable[BaseAsset] | None,
+    profile_assets: Iterable[BaseAsset] | None = None,
     abs_tol: float = 0.0001,
     rel_tol: float = 0.0001,
     on_target_not_met: Literal["ignore", "warn", "raise"] = "warn",
@@ -106,9 +107,9 @@ def rebalance_assets(
         name (str): The asset allocation group name, for messaging only.
         measure_name (str): Named attribute for asset measure.
         target_amount (float): Target allocation amount of the asset measure.
-        existing_assets (list[BaseAsset]): List of assets to be rebalanced. The asset objects in the list can be
+        existing_assets (Iterable[BaseAsset]): Assets to be rebalanced. The asset objects in the list can be
             mutated in-place with scaling up/down.
-        profile_assets (list[BaseAsset] | None): List of profile assets, if provided, new money assets will be
+        profile_assets (Iterable[BaseAsset] | None): Profile assets, if provided, new money assets will be
             purchased from this list, instead of scaling up any object in `existing_assets`.
         abs_tol (float): Absolute tolerance, defaults to 0.0001.
         rel_tol (float): Relative tolerance, defaults to 0.0001.

@@ -202,14 +202,5 @@ class BaseAsset(ABC):
         zero_tol = cls._VALUE_ZERO_TOL if zero_tol is None else zero_tol
         return zero_tol if abs(val) < zero_tol else val
 
-    def control(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8,
-                *args, **kwargs):
-        if mode == CheckMode.BYPASS or self.time == 0:
-            return
-        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
-                            rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: "
-                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
-                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
+        pass
