@@ -9,7 +9,7 @@ from vates.alm.funds._object_list import ObjectList
 from vates.alm.assets.asset_base import BaseAsset
 from vates.alm.liabs.liability_base import BaseLiability
 
-_on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
+_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "raise"
 
 
 @time_synchronized("model_engine")
@@ -214,11 +214,11 @@ class AssetRecorder:
 
         # Aggregate asset cash flow
         if require_cash_flow:
-            self.tot_cf = self._objs.sum_attr("cash_flow", on_undefined=_on_undefined)
+            self.tot_cf = self._objs.sum_attr("cash_flow", on_missing_attr=_ON_MISSING_ATTR)
             self.tdv_tot_cf[t] = self.tot_cf
         if self.categories:
             val_dict = self._objs.sum_attr("cash_flow", group_by=self.category_attr_name, group_keys=self.categories,
-                                           on_undefined=_on_undefined)
+                                           on_missing_attr=_ON_MISSING_ATTR)
             self.cat_cf = np.array([val_dict.get(cat, 0.0) for cat in self.categories])
             self.tdv_cat_cf[t] = self.cat_cf
 
@@ -285,7 +285,7 @@ class AssetRecorder:
         t = self.time
 
         # 1. always calculate total asset market value
-        tot_mv = self._objs.sum_attr("market_value", on_undefined=_on_undefined)
+        tot_mv = self._objs.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
         if when == "bd":
             self.tot_mv_bd, self.tdv_tot_mv_bd[t] = tot_mv, tot_mv
         elif when == "ad":
@@ -296,7 +296,7 @@ class AssetRecorder:
         # 2. category asset market value, shape = (categories, )
         if self.category_attr_name:
             val_dict = self._objs.sum_attr("market_value", group_by=self.category_attr_name, group_keys=self.categories,
-                                           on_undefined=_on_undefined)
+                                           on_missing_attr=_ON_MISSING_ATTR)
             cat_mv = np.array([val_dict.get(cat, 0.0) for cat in self.categories])
             if when == "bd":
                 self.cat_mv_bd, self.tdv_cat_mv_bd[t] = cat_mv, cat_mv
@@ -307,7 +307,7 @@ class AssetRecorder:
 
         # 3. total asset reported values, shape = (bases, )
         if self.report_bases:
-            tot_rv = self._objs.sum_attr(self.report_bases, on_undefined=_on_undefined)
+            tot_rv = self._objs.sum_attr(self.report_bases, on_missing_attr=_ON_MISSING_ATTR)
             if when == "bd":
                 self.tot_rv_bd, self.tdv_tot_rv_bd[t] = tot_rv, tot_rv
             elif when == "ad":
@@ -318,7 +318,7 @@ class AssetRecorder:
         # 4. category asset reported values, shape = (categories, bases)
         if self.report_bases and self.categories:
             val_dict = self._objs.sum_attr(self.report_bases, group_by=self.category_attr_name, group_keys=self.categories,
-                                           on_undefined=_on_undefined)
+                                           on_missing_attr=_ON_MISSING_ATTR)
             cat_rv = np.array([val_dict.get(cat, np.zeros(len(self.report_bases))) for cat in self.categories])
             if when == "bd":
                 self.cat_rv_bd, self.tdv_cat_rv_bd[t] = cat_rv, cat_rv
@@ -452,7 +452,7 @@ class LiabilityRecorder:
 
         t = self.time
         for attr_name, tdv in pairs:
-            tdv[t] = self._objs.sum_attr(attr_name, on_undefined="zerofill")
+            tdv[t] = self._objs.sum_attr(attr_name, on_missing_attr="zerofill")
 
     def _on_time_change(self) -> None:
         pass

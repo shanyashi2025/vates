@@ -9,23 +9,23 @@ class ObjectList[T](list[T]):
     """
 
     @overload
-    def sum_attr(self, attr_name: str, /, *, on_undefined: Literal["zerofill", "error"] = "error") -> float:
+    def sum_attr(self, attr_name: str, /, *, on_missing_attr: Literal["zerofill", "raise"] = "raise") -> float:
         ...
 
     @overload
     def sum_attr(self, attr_name: list[str] | tuple[str, ...], /, *,
-                 on_undefined: Literal["zerofill", "error"] = "error") -> np.ndarray:
+                 on_missing_attr: Literal["zerofill", "raise"] = "raise") -> np.ndarray:
         ...
 
     @overload
     def sum_attr(self, attr_name: str, /, *, group_by: str, group_keys: str | list[str] | tuple[str, ...] | None = None,
-                 on_undefined: Literal["zerofill", "error"] = "error") -> dict[str, float]:
+                 on_missing_attr: Literal["zerofill", "raise"] = "raise") -> dict[str, float]:
         ...
 
     @overload
     def sum_attr(self, attr_name: list[str] | tuple[str, ...], /, *,
                  group_by: str, group_keys: str | list[str] | tuple[str, ...] | None = None,
-                 on_undefined: Literal["zerofill", "error"] = "error") -> dict[str, np.ndarray]:
+                 on_missing_attr: Literal["zerofill", "raise"] = "raise") -> dict[str, np.ndarray]:
         ...
 
     def sum_attr(
@@ -35,13 +35,13 @@ class ObjectList[T](list[T]):
         *,
         group_by: str | None = None,
         group_keys: str | list[str] | tuple[str, ...] | None = None,
-        on_undefined: Literal["zerofill", "error"] = "error",
+        on_missing_attr: Literal["zerofill", "raise"] = "raise",
     ) -> float | np.ndarray | dict[str, float | np.ndarray]:
         if group_by is None:
-            return _sum_attr(self, attr_name=attr_name, on_undefined=on_undefined)
+            return _sum_attr(self, attr_name=attr_name, on_missing_attr=on_missing_attr)
         else:
             return _sum_attr_by_group(self, attr_name=attr_name, group_by=group_by, group_keys=group_keys,
-                                      on_undefined=on_undefined)
+                                      on_missing_attr=on_missing_attr)
 
     @property
     def has_duplicates(self) -> bool:
@@ -56,24 +56,24 @@ def _require_attr(objs: Iterable, attr_name: str | list[str] | tuple[str, ...]) 
                 raise AttributeError(f"'{type(obj).__name__}' has no attribute '{name}'.")
 
 @overload
-def _sum_attr(objs: Iterable, *, attr_name: str, on_undefined: Literal["zerofill", "error"] = "error") -> float: ...
+def _sum_attr(objs: Iterable, *, attr_name: str, on_missing_attr: Literal["zerofill", "raise"] = "raise") -> float: ...
 
 @overload
 def _sum_attr(objs: Iterable, *, attr_name: list[str] | tuple[str, ...],
-              on_undefined: Literal["zerofill", "error"] = "error"
+              on_missing_attr: Literal["zerofill", "raise"] = "raise"
               ) -> np.ndarray: ...
 
 @overload
 def _sum_attr(objs: Iterable, *, attr_name: str | list[str] | tuple[str, ...],
-              on_undefined: Literal["zerofill", "error"] = "error"
+              on_missing_attr: Literal["zerofill", "raise"] = "raise"
               ) -> float | np.ndarray: ...
 
 def _sum_attr(objs: Iterable, *, attr_name: str | list[str] | tuple[str, ...],
-              on_undefined: Literal["zerofill", "error"] = "error"
+              on_missing_attr: Literal["zerofill", "raise"] = "raise"
               ) -> float | np.ndarray:
     if not isinstance(attr_name, (str, list, tuple)):
         raise TypeError(f"Invalid type of name {type(attr_name)}, expected 'str' or 'list[str]'.")
-    if on_undefined == "error":
+    if on_missing_attr == "raise":
         _require_attr(objs, attr_name)
     if isinstance(attr_name, str):
         return sum(getattr(obj, attr_name, 0.0) for obj in objs)
@@ -88,21 +88,21 @@ def _sum_attr(objs: Iterable, *, attr_name: str | list[str] | tuple[str, ...],
 @overload
 def _sum_attr_by_group(objs: Iterable, *, attr_name: str, group_by: str,
                        group_keys: str | list[str] | tuple[str, ...] | None = None,
-                       on_undefined: Literal["zerofill", "error"] = "error") -> dict[str, float]: ...
+                       on_missing_attr: Literal["zerofill", "raise"] = "raise") -> dict[str, float]: ...
 
 @overload
 def _sum_attr_by_group(objs: Iterable, *, attr_name: list[str] | tuple[str, ...], group_by: str,
                        group_keys: str | list[str] | tuple[str, ...] | None = None,
-                       on_undefined: Literal["zerofill", "error"] = "error") -> dict[str, np.ndarray]: ...
+                       on_missing_attr: Literal["zerofill", "raise"] = "raise") -> dict[str, np.ndarray]: ...
 
 @overload
 def _sum_attr_by_group(objs: Iterable, *, attr_name: str | list[str] | tuple[str, ...], group_by: str,
                        group_keys: str | list[str] | tuple[str, ...] | None = None,
-                       on_undefined: Literal["zerofill", "error"] = "error",) -> dict[str, float | np.ndarray]: ...
+                       on_missing_attr: Literal["zerofill", "raise"] = "raise",) -> dict[str, float | np.ndarray]: ...
 
 def _sum_attr_by_group(objs: Iterable, *, attr_name: str | list[str] | tuple[str, ...], group_by: str,
                        group_keys: str | list[str] | tuple[str, ...] | None = None,
-                       on_undefined: Literal["zerofill", "error"] = "error",) -> dict[str, float | np.ndarray]:
+                       on_missing_attr: Literal["zerofill", "raise"] = "raise", ) -> dict[str, float | np.ndarray]:
     """
     Returns:
         dict[str, float]: if type of `attr_name` is str
@@ -121,7 +121,7 @@ def _sum_attr_by_group(objs: Iterable, *, attr_name: str | list[str] | tuple[str
     else:
         raise TypeError(f"Invalid type of 'group_keys': {type(group_keys)}, expected 'str' or 'list[str]'.")
 
-    if on_undefined == "error":
+    if on_missing_attr == "raise":
         _require_attr(filtered, attr_name)
 
     if isinstance(attr_name, str):

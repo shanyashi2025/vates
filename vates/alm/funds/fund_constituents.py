@@ -7,7 +7,7 @@ from vates.alm.liabs import BaseLiability
 from vates.alm.funds._object_list import ObjectList
 from vates.alm.funds._unallocated_cash import UnallocatedCash
 
-_ON_UNDEFINED = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
+_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "raise"
 
 
 class FundConstituents:
@@ -66,29 +66,31 @@ class FundConstituents:
         else:
             self._liabilities.append(obj)
 
-    def get_asset_attr(self, attr_name: str, /, *, on_undefined: Literal["zerofill", "error"] = _ON_UNDEFINED) -> float:
+    def get_asset_attr(self, attr_name: str, /, *, on_missing_attr: Literal["zerofill", "raise"] = _ON_MISSING_ATTR
+                       ) -> float:
         """Get the sum of a numeric attribute across all assets.
 
         Args:
             attr_name (str): Requested asset attribute name.
-            on_undefined (Literal["zerofill", "error"]): Return zero or raise when the attribute is undefined.
+            on_missing_attr (Literal["zerofill", "raise"]): Return zero or raise when the attribute is missing.
 
         Returns:
             float: Sum of the requested asset attribute.
         """
-        return self._assets.sum_attr(attr_name, on_undefined=on_undefined)
+        return self._assets.sum_attr(attr_name, on_missing_attr=on_missing_attr)
 
-    def get_liability_attr(self, attr_name: str, /, *, on_undefined: Literal["zerofill", "error"] = _ON_UNDEFINED) -> float:
+    def get_liability_attr(self, attr_name: str, /, *,
+                           on_missing_attr: Literal["zerofill", "raise"] = _ON_MISSING_ATTR) -> float:
         """Get the sum of a numeric attribute across all liabilities.
 
         Args:
             attr_name (str): Requested liability attribute name.
-            on_undefined (Literal["zerofill", "error"]): Return zero or raise when the attribute is undefined.
+            on_missing_attr (Literal["zerofill", "raise"]): Return zero or raise when the attribute is missing.
 
         Returns:
             float: Sum of the requested liability attribute.
         """
-        return self._liabilities.sum_attr(attr_name, on_undefined=on_undefined)
+        return self._liabilities.sum_attr(attr_name, on_missing_attr=on_missing_attr)
 
     @property
     def unallocated_cash_balance(self) -> float:

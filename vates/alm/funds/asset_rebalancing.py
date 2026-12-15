@@ -1,12 +1,13 @@
 import math
 import warnings
 from dataclasses import dataclass
+from typing import Literal
 
 from vates.global_conf import CheckMode, GLOBAL_CHECK_MODE
 from vates.alm.assets import BaseAsset
 from vates.alm.funds._object_list import ObjectList
 
-_on_undefined = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "error"
+_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.BYPASS else "raise"
 
 
 class _AllocationBucket:
@@ -22,9 +23,9 @@ class _AllocationBucket:
         self.new_assets: ObjectList[BaseAsset] = ObjectList[BaseAsset]()
         self.proceeds: float = 0.0
 
-    def apply_target(self, abs_tol: float = 0.0001, rel_tol: float = 0.0001) -> None:
+    def apply_target(self, abs_tol: float, rel_tol: float) -> None:
         target_amount = self.target_amount
-        current_amount = self.existing_assets.sum_attr(self.measure_name, on_undefined=_on_undefined)
+        current_amount = self.existing_assets.sum_attr(self.measure_name, on_missing_attr=_ON_MISSING_ATTR)
         if math.isclose(current_amount, target_amount, abs_tol=abs_tol, rel_tol=rel_tol):
             return
         delta = target_amount - current_amount
@@ -35,7 +36,7 @@ class _AllocationBucket:
                     return
                 self._buy_existing(proportion=delta / current_amount)
             else:
-                profile_amount: float = self.profile_assets.sum_attr(self.measure_name, on_undefined=_on_undefined)
+                profile_amount = self.profile_assets.sum_attr(self.measure_name, on_missing_attr=_ON_MISSING_ATTR)
                 if abs(profile_amount) < 1e-8:
                     warnings.warn(f"{self.name}: '{self.measure_name}' of profile assets is zero, cannot scale.")
                     return
@@ -47,17 +48,17 @@ class _AllocationBucket:
             self._sell_existing(proportion=-delta / current_amount)
 
     def _sell_existing(self, proportion: float) -> None:
-        mv_bd = self.existing_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        mv_bd = self.existing_assets.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
         for obj in self.existing_assets:
             obj.sell_proportion(proportion=proportion)
-        mv_ad = self.existing_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        mv_ad = self.existing_assets.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
         self.proceeds += mv_bd - mv_ad
 
     def _buy_existing(self, proportion: float) -> None:
-        mv_bd = self.existing_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        mv_bd = self.existing_assets.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
         for obj in self.existing_assets:
             obj.buy_proportion(proportion=proportion)
-        mv_ad = self.existing_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        mv_ad = self.existing_assets.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
         self.proceeds += mv_bd - mv_ad
 
     def _buy_profile(self, scale: float) -> None:
@@ -65,7 +66,20 @@ class _AllocationBucket:
             new_obj = obj.buy_profile(scale=scale)
             if new_obj is not None:  # if not alive, `None` will be return
                 self.new_assets.append(new_obj)  # append to list
-        self.proceeds -= self.new_assets.sum_attr("market_value", on_undefined=_on_undefined)
+        self.proceeds -= self.new_assets.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
+
+    def validate_target(self, abs_tol: float, rel_tol: float,
+                        on_target_not_met: Literal["ignore", "warn", "raise"]) -> None:
+        if on_target_not_met == "ignore":
+            return
+        current_amount = (self.existing_assets.sum_attr(self.measure_name, on_missing_attr="zerofill")
+                          + self.new_assets.sum_attr(self.measure_name, on_missing_attr="zerofill"))
+        target_amount = self.target_amount
+        if not math.isclose(current_amount, target_amount, rel_tol=rel_tol, abs_tol=abs_tol):
+            msg = f"'{self.name}': target amount not achieved, {target_amount=:.4f}, {current_amount=:.4f}."
+            if on_target_not_met == "raise":
+                raise ValueError(msg)
+            warnings.warn(msg)
 
 
 @dataclass(slots=True, frozen=True)
@@ -82,8 +96,9 @@ def rebalance_assets(
     target_amount: float,
     existing_assets: list[BaseAsset] | None,
     profile_assets: list[BaseAsset] | None = None,
-    absolute_tolerance: float = 0.0001,
-    relative_tolerance: float = 0.0001,
+    abs_tol: float = 0.0001,
+    rel_tol: float = 0.0001,
+    on_target_not_met: Literal["ignore", "warn", "raise"] = "warn",
 ) -> RebalancedBucket:
     """Rebalance assets to match the target allocation.
 
@@ -95,8 +110,9 @@ def rebalance_assets(
             mutated in-place with scaling up/down.
         profile_assets (list[BaseAsset] | None): List of profile assets, if provided, new money assets will be
             purchased from this list, instead of scaling up any object in `existing_assets`.
-        absolute_tolerance (float): Absolute tolerance, defaults to 0.0001.
-        relative_tolerance (float): Relative tolerance, defaults to 0.0001.
+        abs_tol (float): Absolute tolerance, defaults to 0.0001.
+        rel_tol (float): Relative tolerance, defaults to 0.0001.
+        on_target_not_met (Literal["ignore", "warn", "raise"]): Warn or raise if target not met; or ignore validation.
 
     Returns:
         RebalancedBucket: RebalancedBucket object.
@@ -104,5 +120,6 @@ def rebalance_assets(
     """
     bucket = _AllocationBucket(name=name, measure_name=measure_name, target_amount=target_amount,
                                existing_assets=existing_assets or [], profile_assets=profile_assets or [])
-    bucket.apply_target(abs_tol=absolute_tolerance, rel_tol=relative_tolerance)
+    bucket.apply_target(abs_tol=abs_tol, rel_tol=rel_tol)
+    bucket.validate_target(abs_tol=abs_tol, rel_tol=rel_tol, on_target_not_met=on_target_not_met)
     return RebalancedBucket(existing_assets=existing_assets, new_assets=bucket.new_assets, proceeds=bucket.proceeds)
