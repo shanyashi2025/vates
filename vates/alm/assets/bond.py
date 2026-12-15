@@ -81,6 +81,7 @@ class Bond(BaseAsset):
             extra_spread (float): Extra spread applied on top of the yield curve.
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
                          attr_aliases=attr_aliases, **kwargs)
@@ -502,7 +503,7 @@ class Bond(BaseAsset):
         return self.tdv_cash_flow[t]
 
     def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        if mode == CheckMode.IGNORE or self.time == 0:
+        if mode is CheckMode.IGNORE or self.time == 0:
             return
         if not math.isclose(self.cash_flow, self.coupon + self.principal + self.recovery,
                             rel_tol=rel_tol, abs_tol=abs_tol):

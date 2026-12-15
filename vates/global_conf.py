@@ -12,7 +12,7 @@ class CheckMode(Enum):
     RAISE = auto()
 
     def emit(self, message: str, /, errortype: type[Exception] = ValueError, stacklevel: int = 3) -> None:
-        if self == CheckMode.IGNORE:
+        if self is CheckMode.IGNORE:
             return
         if self is CheckMode.RAISE:
             raise errortype(message)

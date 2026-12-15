@@ -53,6 +53,7 @@ class EquityOption(BaseAsset):
         currency: Currency | None = None,
         attr_aliases: Mapping[str, str] | None = None,
         entry_date: pd.Period | None = None,
+        check_mode: CheckMode = GLOBAL_CHECK_MODE,
         **kwargs
     ):
         """
@@ -76,6 +77,7 @@ class EquityOption(BaseAsset):
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             require_validation (bool): True to perform initial validation.
+            check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
                          attr_aliases=attr_aliases, **kwargs)
@@ -101,10 +103,7 @@ class EquityOption(BaseAsset):
             calc_price = BlackScholesCalculator.price(
                 call_put=call_put, s=stock_price, k=strike_price, r=self._r, q=q, sigma=volatility, tau=self.os_term_m / 12)
             if not math.isclose(self._price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                msg = f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}."
-                if GLOBAL_CHECK_MODE == CheckMode.RAISE:
-                    raise ValueError(msg)
-                warnings.warn(msg)
+                check_mode.emit(f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}.")
         self.volatility: float = volatility
         self.q: float = q
 
@@ -332,7 +331,7 @@ class EquityOption(BaseAsset):
         return self.tdv_cash_flow[t]
 
     def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        if mode == CheckMode.IGNORE or self.time == 0:
+        if mode is CheckMode.IGNORE or self.time == 0:
             return
         if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
                             rel_tol=rel_tol, abs_tol=abs_tol):

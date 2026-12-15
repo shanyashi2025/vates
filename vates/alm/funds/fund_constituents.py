@@ -7,7 +7,7 @@ from vates.alm.liabs import BaseLiability
 from vates.alm.funds._object_list import ObjectList
 from vates.alm.funds._unallocated_cash import UnallocatedCash
 
-_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.IGNORE else "raise"
+_ON_MISSING_ATTR = "zerofill" if (GLOBAL_CHECK_MODE is CheckMode.IGNORE) else "raise"
 
 
 class FundConstituents:

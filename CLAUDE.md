@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Overview
 
 **Vates** — an open-source Python library (requires Python ≥ 3.12) for actuarial modeling:
-monthly-step projection of assets, liabilities, funds, and economic/ESG scenarios, plus
+monthly-step projection of assets, liabilities, funds, and economic scenarios, plus
 stochastic (Monte Carlo) solvency capital measurement. Depends on `numpy` and `pandas`.
 
 ## Development Commands
@@ -56,7 +56,7 @@ variables, and result reader, plus subpackages `alm`, `finmath`, `solvency`, `ut
   `configure_run` takes `simulations` (a list or tuple of int) and `max_workers`. It splits
   simulations into batches across a `ProcessPoolExecutor`; each batch runs simulations through a
   fresh engine instance, appending rows to per-batch `.stoch.csv` files. A `.stoch.stat.csv` is
-  produced only when inputs include a `__stoch_setting__.json` with a `statistic` dict
+  produced only when inputs include a `__stoch_variables__.json` with a `statistic` dict
   (mean/std/median/max/min and `percentile`). The bound function is executed in worker processes,
   so it must be top-level/picklable.
 
@@ -84,13 +84,11 @@ projection. `vates/alm/assets/asset_base.py` is the canonical example
 
 High-level Asset–Liability Management building blocks that plug into the projection engine:
 
-- **`econs/`** — economic/ESG items: `YieldCurve`, `Spread`, `DefaultRisk`, `EquityIndex`, `Currency`. 
+- **`econs/`** — economic context: `YieldCurve`, `Spread`, `DefaultRisk`, `EquityIndex`, `Currency`. 
   These shall be updated each time-step before assets roll forward.
-- **`assets/`** — asset classes (`Cash`, `Equity`, `Bond`, derivatives `EquityOption`) built on
-  the `BaseAsset` abstract base. Each asset implements a `roll_forward()` / `close_dealing()` lifecycle.
-  Distinguishes *profile* (to-be-purchased) vs *existing* assets. 
-  `create_asset(cls_or_name, build_pipeline, ...)` is the factory: plain classes construct directly,
-  while `Bond`/`EquityOption` route through a **builder** (`vates/alm/assets/builders/`).
+- **`assets/`** — asset classes (`Cash`, `Equity`, `Bond`, `EquityOption`) built on the `BaseAsset` abstract base. 
+  Each asset implements a `roll_forward()`. `create_asset(cls_or_name, build_pipeline, ...)` is the factory: plain
+  classes construct directly, while `Bond`/`EquityOption` route through a **builder** (`vates/alm/assets/builders/`).
   A builder performs a named `build_pipeline` of calibration steps (e.g. `derive_coupon_rate`, `risk_neutralize`) 
   then validates required prices/spreads before constructing the asset.
 - **`funds/`** — `FundConstituents` and `asset_rebalancing`.
@@ -110,7 +108,7 @@ A tree-based framework (`RiskNode` and `RiskTree`) is implemented for modeling s
 
 ### `utils/`
 
-- `vates/utils/` — helpers: `lifecycle`, `keyed_array`.
+- `vates/utils/` — helpers: `time_marker`, `keyed_array`.
 
 ### Example workflows
 
@@ -129,7 +127,7 @@ outputs (`example_ws/results/`, `example_ws/intermediate/`) are git-ignored.
   on double-binding/double-configuration, and reject invalid types via explicit checks.
 - `CheckMode` and `GLOBAL_CHECK_MODE` (`vates/global_conf.py`) control the default behavior of project
   checks. `VATES_GLOBAL_CHECK_MODE` in the environment (including `.env`) selects `IGNORE` (default),
-  `WARN`, or `RAISE`; APIs that accept `mode` may override it. The setting is read at import time.
+  `WARN`, or `RAISE`; APIs that accept `check_mode`/`mode` may override it. The setting is read at import time.
 - `ProjModelEngine` and `StochExecutor` guard attribute assignment via `__setattr__`, armed by an
   `_initialized` flag set at the end of `__init__`. After arming: overwriting a class-level member
   raises `AttributeError` (except properties with a setter, e.g. `time`/`period`); adding a new
@@ -137,7 +135,7 @@ outputs (`example_ws/results/`, `example_ws/intermediate/`) are git-ignored.
   `super().__setattr__` (used in `bind_projection`/`configure_run`); the `_projection`/`_run_config`/
   `_proj_cls` fields are created lazily, so "is set" is tested with `hasattr`, not `is None`.
 - Dates are represented as monthly `pd.Period` objects; time steps are integers `t` from `0`.
-- Results use a long, 4-column key of `(group, owner, variable, date_or_constant)`.
+- Results use a long, 4-column key of `(owner, variable, tag, date_or_constant)`.
 
 ## Test Generation Guidelines for pytest
 

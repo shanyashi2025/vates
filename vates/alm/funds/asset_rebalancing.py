@@ -8,7 +8,7 @@ from vates.global_conf import CheckMode, GLOBAL_CHECK_MODE
 from vates.alm.assets import BaseAsset
 from vates.alm.funds._object_list import ObjectList
 
-_ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.IGNORE else "raise"
+_ON_MISSING_ATTR = "zerofill" if (GLOBAL_CHECK_MODE is CheckMode.IGNORE) else "raise"
 
 
 class _AllocationBucket:

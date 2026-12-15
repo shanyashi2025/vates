@@ -189,7 +189,7 @@ class Cash(BaseAsset):
         return self.tdv_cash_flow[t]
 
     def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        if mode == CheckMode.IGNORE or self.time == 0:
+        if mode is CheckMode.IGNORE or self.time == 0:
             return
         if not math.isclose(self.market_value_prev + self.interest - self.cash_flow, self.market_value_bd,
                             rel_tol=rel_tol, abs_tol=abs_tol):
