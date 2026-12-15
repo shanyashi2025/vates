@@ -1,7 +1,7 @@
 import pandas as pd
 
 from vates._core import ProjModelEngine, time_synchronized, make_proj_variable
-from vates.utils import maybe_raise_on_compare
+from vates.utils import TimeMarker, maybe_raise_on_compare, time_guard
 
 
 @time_synchronized("model_engine")
@@ -16,7 +16,7 @@ class EquityIndex:
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update', 'index_id',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', 'index_id',
                  '_total_return_index', '_total_return_index_prev', '_price_return_index', '_price_return_index_prev',
                  'tdv_tot_return_index', 'tdv_tot_price_index', 'tdv_dividend_yield', )
 
@@ -47,30 +47,30 @@ class EquityIndex:
         self.tdv_tot_return_index = make_proj_variable("total_return_index", **tdv_kwargs)
         self.tdv_pri_return_index = make_proj_variable("price_return_index", **tdv_kwargs)
         self.tdv_dividend_yield = make_proj_variable("dividend_yield", **tdv_kwargs)
-        self._last_update: int = self.time or 0
+        self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def total_return(self) -> float:
         """float: Total return in period."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._total_return
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def price_return(self) -> float:
         """float: Price return (capital gain or loss) in period."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._price_return
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def dividend_yield(self) -> float:
         """float: Effective dividend yield over the period."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._total_return - self._price_return
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def total_return_index(self) -> float:
         """float: Current total return index."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._total_return_index
 
     @property
@@ -79,9 +79,9 @@ class EquityIndex:
         return self._total_return_index_prev
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def price_return_index(self) -> float:
         """float: Current price return index."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._price_return_index
 
     @property
@@ -93,6 +93,7 @@ class EquityIndex:
         self._total_return_index_prev = self._total_return_index
         self._price_return_index_prev = self._price_return_index
 
+    @time_guard("_time_marker", mark=True)
     def update(self, *, total_return_index: float| None = None, price_return_index: float| None = None) -> None:
         """
         Update the equity index values for the current time step. The decomposition of total return (TR),
@@ -113,7 +114,6 @@ class EquityIndex:
         self.tdv_tot_return_index[t] = self._total_return_index
         self.tdv_pri_return_index[t] = self._price_return_index
         self.tdv_dividend_yield[t] = self._total_return - self._price_return
-        self._last_update = t
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self.index_id}'"

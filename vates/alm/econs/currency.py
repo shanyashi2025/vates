@@ -1,7 +1,7 @@
 import pandas as pd
 
 from vates._core import ProjModelEngine, time_synchronized, make_proj_variable
-from vates.utils import maybe_raise_on_compare
+from vates.utils import TimeMarker, maybe_raise_on_compare, time_guard
 
 
 @time_synchronized("model_engine")
@@ -15,7 +15,7 @@ class Currency:
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', "_last_update",
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', "_time_marker",
                  'currency_id', '_fx_rate', '_fx_rate_prev', '_appreciate', 'tdv_fx_rate', )
 
     def __init__(
@@ -37,12 +37,12 @@ class Currency:
         self._fx_rate_prev: float = float("nan")
         self._appreciate: float = 0
         self.tdv_fx_rate = make_proj_variable("fx_rate", model_engine=model_engine, owner=currency_id, tag='currency')
-        self._last_update: int = self.time or 0
+        self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def fx_rate(self) -> float:
         """float: Current FX rate"""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._fx_rate
 
     @property
@@ -51,14 +51,15 @@ class Currency:
         return self._fx_rate_prev
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def appreciate(self) -> float:
         """float: Currency appreciation over the period"""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._appreciate
 
     def _on_time_change(self) -> None:
         self._fx_rate_prev = self._fx_rate
 
+    @time_guard("_time_marker", mark=True)
     def update(self, *, fx_rate: float | None = None) -> None:
         """
         Update the FX rate for the current time step.
@@ -72,7 +73,6 @@ class Currency:
 
         t = self.time
         self.tdv_fx_rate[t] = fx_rate
-        self._last_update = t
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self.currency_id}'"

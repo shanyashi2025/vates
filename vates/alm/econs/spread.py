@@ -4,7 +4,7 @@ import pandas as pd
 
 from vates import TDimVariable, TDimArrayVariable
 from vates._core import ProjModelEngine, time_synchronized, make_proj_variable
-from vates.utils import maybe_raise_on_compare
+from vates.utils import TimeMarker, time_guard
 
 
 @time_synchronized("model_engine")
@@ -22,7 +22,7 @@ class Spread:
     _additive: float | npt.NDArray[np.float64]
     _proportional: float | npt.NDArray[np.float64]
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update', 'spread_id',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', 'spread_id',
                  '_additive', '_proportional', 'tdv_add', 'tdv_propn',)
 
     def __init__(
@@ -49,20 +49,21 @@ class Spread:
             self.tdv_propn = make_proj_variable("proportional_spread", **tdv_kwargs)
         else: # store term structure
             self.tdv_propn = make_proj_variable("proportional_spread", dims=[tdv_proportional_term_dim], **tdv_kwargs)
-        self._last_update: int = self.time or 0
+        self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def additive(self) -> float | npt.NDArray[np.float64]:
         """npt.NDArray[np.float64]: Additive spread as at period end."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._additive
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def proportional(self) -> float | npt.NDArray[np.float64]:
         """npt.NDArray[np.float64]: Proportional spread (multiplied by risk-free rates) as at period end."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._proportional
 
+    @time_guard("_time_marker", mark=True)
     def update(self, *, additive: float | npt.NDArray[np.float64] | None = None,
                proportional: float | npt.NDArray[np.float64] | None = None) -> None:
         """
@@ -80,7 +81,6 @@ class Spread:
 
         self._store_tdv(tdv=self.tdv_add, var=self._additive)
         self._store_tdv(tdv=self.tdv_propn, var=self._proportional)
-        self._last_update = self.time
 
     def _store_tdv(self, tdv: TDimVariable | TDimArrayVariable, var: float | npt.NDArray[np.float64]) -> None:
         t = self.time

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from vates._core import ProjModelEngine, time_synchronized, make_proj_variable
-from vates.utils import maybe_raise_on_compare
+from vates.utils import TimeMarker, time_guard
 
 type EADKind = Literal["amortized_cost", "cash_flow"]
 
@@ -41,7 +41,7 @@ class DefaultRisk:
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
     _params: DefaultRiskParams
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update', 'risk_id', '_params',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', 'risk_id', '_params',
                  'tdv_mpd', 'tdv_lgd',)
 
     def __init__(
@@ -67,12 +67,12 @@ class DefaultRisk:
         tdv_kwargs = {"model_engine": model_engine, "owner": risk_id, "tag": 'default_risk'}
         self.tdv_mpd = make_proj_variable("MPD", **tdv_kwargs)
         self.tdv_lgd = make_proj_variable("LGD", **tdv_kwargs)
-        self._last_update: int = self.time or 0
+        self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def cond_prob_of_default(self) -> float:
         """float: Conditional Probability of Default (CPD)."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._params.cond_prob_of_default
 
     @property
@@ -86,11 +86,12 @@ class DefaultRisk:
         return self._params.affects_decrement
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def loss_given_default(self) -> float:
         """float: Loss Given Default (LGD)."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._params.loss_given_default
 
+    @time_guard("_time_marker", mark=True)
     def update(self, *, cond_prob_of_default: float | None = None, loss_given_default: float | None = None,
                ) -> None:
         """
@@ -107,7 +108,6 @@ class DefaultRisk:
         t = self.time
         self.tdv_mpd[t] = self._params.cond_prob_of_default
         self.tdv_lgd[t] = self._params.loss_given_default
-        self._last_update = t
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self.risk_id}'"

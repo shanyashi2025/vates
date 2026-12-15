@@ -5,9 +5,9 @@ from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import transition, maybe_raise_on_compare
+from vates.utils import time_guard, maybe_raise_on_compare
 from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
-from vates.alm.assets.asset_base import BaseAsset, AssetPhase
+from vates.alm.assets.asset_base import BaseAsset
 from vates.alm.assets._bond_component import (BondParameters, BondCashFlow, BondCashFlowGenerator, BondAmortizer,
                                               BondPricer, BondRiskMetrics)
 
@@ -165,7 +165,7 @@ class Bond(BaseAsset):
         return self.tdv_qty_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def qty_bd(self) -> float:
         return self.tdv_qty_bd[self.time]
 
@@ -188,7 +188,7 @@ class Bond(BaseAsset):
         return self.tdv_market_value_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the bond asset before dealing."""
         return self.tdv_market_value_bd[self.time]
@@ -204,18 +204,18 @@ class Bond(BaseAsset):
         return self.tdv_amortized_cost_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def amortized_cost_bd(self) -> float:
         """float: Amortized cost of the bond asset before dealing."""
         return self.tdv_amortized_cost_bd[self.time]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def accrued_interest(self) -> float:
         """float: Accrued interest of the bond asset."""
         return self._aci * self._qty
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def get_accrued_interest(self, day_adj: float | None = None) -> float:
         """
         Get the accrued interest (ex-coupon) as at end of a specific month.
@@ -290,7 +290,7 @@ class Bond(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, *, extra_spread: float | None = None, check_mode: CheckMode = GLOBAL_CHECK_MODE,
                      **kwargs) -> None:
         """
@@ -379,38 +379,38 @@ class Bond(BaseAsset):
         self.tdv_accrued_interest_ad[t] = accrued_interest
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def cash_flow(self) -> float:
         """float: Current-period cash flow, equal to `coupon` + `principal` + `recovery`"""
         return self._cash_flow
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def coupon(self) -> float:
         """float: Current-period cash coupon (default-adjusted)"""
         return self._coupon
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def principal(self) -> float:
         """float: Current-period cash principal (default-adjusted)"""
         return self._principal
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def recovery(self) -> float:
         """float: Current-period cash recovery (on default)"""
         return self._recovery
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def credit_loss(self) -> float:
         """float: Current-period credit loss (amortization basis), conceptually equal to `PD * LGD * EAD`,
             amortized_cost(t) = amortized_cost(t-1) + interest - cash_flow - credit_loss"""
         return self._credit_loss
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def interest(self) -> float:
         """float: Current-period interest (amortization basis)"""
         return self._interest
@@ -427,7 +427,7 @@ class Bond(BaseAsset):
         """
         check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Sell a proportion of existing bonds.

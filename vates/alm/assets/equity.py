@@ -5,9 +5,9 @@ from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import transition, maybe_raise_on_compare
+from vates.utils import time_guard, maybe_raise_on_compare
 from vates.alm.econs import Currency, EquityIndex
-from vates.alm.assets.asset_base import BaseAsset, AssetPhase
+from vates.alm.assets.asset_base import BaseAsset
 
 
 class Equity(BaseAsset):
@@ -84,7 +84,7 @@ class Equity(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, **kwargs) -> None:
         """
         Roll the equity asset forward one period, updating value and dividend.
@@ -101,7 +101,7 @@ class Equity(BaseAsset):
         self.tdv_historical_cost_bd[t] = self._historical_cost
         self.tdv_historical_cost_ad[t] = self._historical_cost
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def buy_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Buy a proportion of the equity asset.
@@ -124,7 +124,7 @@ class Equity(BaseAsset):
         self.tdv_historical_cost_ad[t] = self._historical_cost
         self.tdv_purchase_amount[t] = self._purchase_amount
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Sell a proportion of the equity asset. Historical cost is calculated on Pro Rata basis.
@@ -196,7 +196,7 @@ class Equity(BaseAsset):
         return self.tdv_market_value_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the equity asset before dealing."""
         return self.tdv_market_value_bd[self.time]
@@ -212,19 +212,19 @@ class Equity(BaseAsset):
         return self.tdv_historical_cost_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def historical_cost_bd(self) -> float:
         """float: Historical cost of the equity asset before dealing."""
         return self.tdv_historical_cost_bd[self.time]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def cash_flow(self) -> float:
         """float: Cash flow in period"""
         return self._cash_flow
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def dividend(self) -> float:
         """float: Dividend in period"""
         return self._dividend

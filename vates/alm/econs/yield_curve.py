@@ -5,7 +5,7 @@ from typing import Literal
 
 from vates._core import ProjModelEngine, time_synchronized, TDimArrayVariable, make_proj_variable
 from vates.finmath import InterestRateTermStructure
-from vates.utils import maybe_raise_on_compare
+from vates.utils import TimeMarker, time_guard
 
 
 @time_synchronized("model_engine")
@@ -23,7 +23,7 @@ class YieldCurve:
     _default_output_terms: tuple[int, ...] = tuple((
         *range(12, 61, 12), *range(120, 601, 120)))  # default: 1/2/3/4/5/10/20/30/40/50Y
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_last_update',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker',
                  'curve_id', '_curve', '_output_terms', 'tdv_spot',)
 
     def __init__(
@@ -47,8 +47,9 @@ class YieldCurve:
 
         self.tdv_spot: TDimArrayVariable = make_proj_variable(
             "spot_rate", owner=curve_id, tag='yield_curve', dims=[self._output_terms], model_engine=model_engine)
-        self._last_update: int = self.time or 0
+        self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
 
+    @time_guard("_time_marker", mark=True)
     def update(self, *,
                kind: Literal["spot", "spotac", "zeroac", "forward", "forwardac", "discount"] | None = None,
                value: npt.NDArray[np.float64] | None = None) -> None:
@@ -73,30 +74,29 @@ class YieldCurve:
         n = len(spot)
         self.tdv_spot[self.time] = np.array([0.0 if i >= n else spot[i] for i in self._output_terms])
 
-        self._last_update = self.time
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def spot(self) -> npt.NDArray[np.float64]:
         """npt.NDArray[np.float64]: Spot curve, or None if the curve has not been initialized."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._curve.spot
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def discount(self) -> npt.NDArray[np.float64]:
         """npt.NDArray[np.float64]: Discount factors, or None if the curve has not been initialized."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._curve.discount
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def forward(self) -> npt.NDArray[np.float64]:
         """npt.NDArray[np.float64]: Forward curve, or None if the curve has not been initialized."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._curve.forward
 
     @property
+    @time_guard("_time_marker", require_offset=0)
     def par(self) -> dict[int, npt.NDArray[np.float64]]:
         """dict[int, npt.NDArray[np.float64]]: Par curve, or None if the curve has not been initialized."""
-        maybe_raise_on_compare(self._last_update, self.time)
         return self._curve.par
 
     def __str__(self) -> str:

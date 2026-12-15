@@ -6,10 +6,10 @@ from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import transition, maybe_raise_on_compare
+from vates.utils import time_guard, maybe_raise_on_compare
 from vates.finmath import BlackScholesCalculator, Greeks
 from vates.alm.econs import Currency, EquityIndex, YieldCurve
-from vates.alm.assets.asset_base import BaseAsset, AssetPhase
+from vates.alm.assets.asset_base import BaseAsset
 
 
 class EquityOption(BaseAsset):
@@ -140,7 +140,7 @@ class EquityOption(BaseAsset):
         return self.tdv_qty_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def qty_bd(self) -> float:
         return self.tdv_qty_bd[self.time]
 
@@ -166,7 +166,7 @@ class EquityOption(BaseAsset):
     def _r(self) -> float:
         return math.log(1 + self._rf_curve.spot[self.os_term_m])
 
-    @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, volatility: float | None = None, q: float | None = None, **kwargs) -> None:
         """
         Roll the equity option asset forward one period.
@@ -226,7 +226,7 @@ class EquityOption(BaseAsset):
             q=self.q, sigma=self.volatility, tau=self.os_term_m / 12
         )
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def buy_proportion(self, check_mode: CheckMode = GLOBAL_CHECK_MODE, *args, **kwargs) -> None:
         """
         Not allowed for equity option. Raises NotImplementedError.
@@ -239,7 +239,7 @@ class EquityOption(BaseAsset):
         """
         check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
         """
         Sell a proportion of the equity option asset.
@@ -300,19 +300,19 @@ class EquityOption(BaseAsset):
         return self.tdv_market_value_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the equity option asset before dealing."""
         return self.tdv_market_value_bd[self.time]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def cash_flow(self) -> float:
         """float: Current-period cash flow"""
         return self._cash_flow
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def payoff(self) -> float:
         """float: Current-period option payoff"""
         return self._payoff

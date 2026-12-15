@@ -1,20 +1,14 @@
-import math
 import pandas as pd
 import uuid
 import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from enum import Enum, auto
 from typing import Self, Literal
 
 from vates._core import ProjModelEngine, time_synchronized
-from vates.utils import Lifecycle
+from vates.utils import TimeMarker
 from vates.global_conf import CheckMode, GLOBAL_CHECK_MODE
 from vates.alm.econs import Currency
-
-
-class AssetPhase(Enum):
-    ROLLED = auto()
 
 
 @time_synchronized("model_engine")
@@ -34,7 +28,7 @@ class BaseAsset(ABC):
     _VALUE_ZERO_TOL = 1e-8
     _default_attr_aliases: dict[str, str] = {}
 
-    __slots__ = ('__dict__', '__weakref__', '_model_ref', 'time', 'period', '_lc', '_asset_id',
+    __slots__ = ('__dict__', '__weakref__', '_model_ref', 'time', 'period', '_time_marker', '_asset_id',
                  '_entry_date', '_currency', '_attr_aliases',)
 
     def __init__(
@@ -62,10 +56,10 @@ class BaseAsset(ABC):
         self._entry_date: pd.Period = entry_date or self.period
         self._currency: Currency | None = currency
         self._attr_aliases: Mapping[str, str] = attr_aliases or self.__class__._default_attr_aliases
-        self._lc: Lifecycle[AssetPhase] = Lifecycle[AssetPhase]()
+        self._time_marker: TimeMarker = TimeMarker()
         for key, val in kwargs.items():
             setattr(self, key, val)
-        self._lc.mark(AssetPhase.ROLLED, self.time or 0)
+        self._time_marker.mark(self.time or 0)
 
     @property
     def asset_id(self) -> str:

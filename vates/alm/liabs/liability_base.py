@@ -2,15 +2,10 @@ import pandas as pd
 import uuid
 import weakref
 from abc import ABC, abstractmethod
-from enum import Enum, auto
 
 from vates._core import ProjModelEngine, time_synchronized
-from vates.utils import Lifecycle, maybe_raise_on_compare
+from vates.utils import TimeMarker
 from vates.alm.econs import Currency
-
-class LiabilityPhase(Enum):
-    ROLLED = auto()
-
 
 @time_synchronized("model_engine")
 class BaseLiability(ABC):
@@ -26,7 +21,7 @@ class BaseLiability(ABC):
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
     _default_attr_aliases: dict[str, str] = {}
 
-    __slots__ = ('__dict__', '__weakref__', '_model_ref', 'time', 'period', '_lc', '_liability_id', '_currency',
+    __slots__ = ('__dict__', '__weakref__', '_model_ref', 'time', 'period', '_time_marker', '_liability_id', '_currency',
                  '_entry_date', '_attr_aliases',)
 
     def __init__(
@@ -54,7 +49,7 @@ class BaseLiability(ABC):
         self._currency: Currency | None = currency
         self._entry_date: pd.Period = entry_date or self.period
         self._attr_aliases: dict[str, str] = attr_aliases or self.__class__._default_attr_aliases
-        self._lc: Lifecycle[LiabilityPhase] = Lifecycle[LiabilityPhase](created_phase=LiabilityPhase.ROLLED, created_at=self.time or 0)
+        self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
         for key, val in kwargs.items():
             setattr(self, key, val)
 

@@ -3,9 +3,9 @@ from collections.abc import Iterable
 from typing import Any, Callable, Self, Literal, Concatenate, ParamSpec
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
-from vates.utils import transition, maybe_raise_on_compare
+from vates.utils import time_guard, maybe_raise_on_compare
 from vates.alm.econs import Currency
-from vates.alm.liabs.liability_base import BaseLiability, LiabilityPhase
+from vates.alm.liabs.liability_base import BaseLiability
 
 _MISSING: object = object()
 _P = ParamSpec("_P")
@@ -82,7 +82,7 @@ class ExternalLiability(BaseLiability):
         if (hook := self._hooks.get("on_time_change")) is not None:
             hook(self)
 
-    @transition(require_not=LiabilityPhase.ROLLED, mark=LiabilityPhase.ROLLED)
+    @time_guard("_time_marker", require_not_current=True, mark=True)
     def roll_forward(self, *args: Any, **kwargs: Any) -> None:
         """Advance the liability by one period.
 
@@ -99,7 +99,7 @@ class ExternalLiability(BaseLiability):
         self.tdv_cash_flow[self.time] = self._cash_flow
 
     @property
-    @transition(require_all=LiabilityPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def cash_flow(self) -> float:
         return self._cash_flow
 

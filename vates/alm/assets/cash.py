@@ -5,9 +5,9 @@ from typing import Literal
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import transition, maybe_raise_on_compare
+from vates.utils import time_guard, maybe_raise_on_compare
 from vates.alm.econs import Currency
-from vates.alm.assets.asset_base import BaseAsset, AssetPhase
+from vates.alm.assets.asset_base import BaseAsset
 
 
 class Cash(BaseAsset):
@@ -73,7 +73,7 @@ class Cash(BaseAsset):
         self._purchase_amount = 0.0
         self._sale_proceeds = 0.0
 
-    @transition(require_all=AssetPhase.ROLLED, require_offset=-1, mark=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, *, interest_rate: float, interest_treatment: Literal["cash_flow", "capitalized"] = "capitalized",
                      **kwargs) -> None:
         """
@@ -114,7 +114,7 @@ class Cash(BaseAsset):
             self._sale_proceeds -= amount
             self.tdv_sale_proceeds[t] = self._sale_proceeds
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def buy_proportion(self, proportion: float) -> None:
         """
         Buy a proportion of the cash asset.
@@ -124,7 +124,7 @@ class Cash(BaseAsset):
         """
         self.adjust_nominal(self._nominal * proportion)
 
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float) -> None:
         """
         Sell a proportion of the cash asset.
@@ -157,19 +157,19 @@ class Cash(BaseAsset):
         return self.tdv_market_value_ad[self.time - 1]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the cash asset before dealing."""
         return self.tdv_market_value_bd[self.time]
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def cash_flow(self) -> float:
         """float: Current-period cash flow"""
         return self._cash_flow
 
     @property
-    @transition(require_all=AssetPhase.ROLLED)
+    @time_guard("_time_marker", require_offset=0)
     def interest(self) -> float:
         """float: Current-period interest"""
         return self._interest
