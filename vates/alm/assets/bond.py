@@ -5,11 +5,52 @@ from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import time_guard, maybe_raise_on_compare
+from vates.utils import time_guard
 from vates.alm.econs import Currency, YieldCurve, DefaultRisk, DefaultRiskParams
 from vates.alm.assets.asset_base import BaseAsset
 from vates.alm.assets._bond_component import (BondParameters, BondCashFlow, BondCashFlowGenerator, BondAmortizer,
                                               BondPricer, BondRiskMetrics)
+
+
+class BondTrajectory:
+    __slots__ = ('qty_default', 'qty_maturity', 'qty_bd', 'qty_ad', 'cash_flow', 'extra_spread', 'coupon', 'principal',
+                 'recovery', 'credit_loss', 'interest', 'market_price', 'amortized_price', 'market_value_bd',
+                 'market_value_ad', 'amortized_cost_bd', 'amortized_cost_ad', 'purchase_amount', 'sale_proceeds',
+                 'accrued_interest_bd', 'accrued_interest_ad',)
+
+    _FIELDS = frozenset({
+        'qty_default', 'qty_maturity', 'qty_bd', 'qty_ad', 'cash_flow', 'extra_spread', 'coupon', 'principal',
+        'recovery', 'credit_loss', 'interest', 'market_price', 'amortized_price', 'market_value_bd', 'market_value_ad',
+        'amortized_cost_bd', 'amortized_cost_ad', 'purchase_amount', 'sale_proceeds',
+        'accrued_interest_bd', 'accrued_interest_ad',
+    })
+
+    def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
+        names = dict(names or {})
+        resolved_names = {field: names.get(field, field) for field in self._FIELDS}
+        def _make(field: str) -> TDimVariable:
+            return make_proj_variable(resolved_names[field], model_engine=model_engine, owner=owner, tag=tag)
+        self.qty_default: TDimVariable = _make("qty_default")
+        self.qty_maturity: TDimVariable = _make("qty_maturity")
+        self.qty_bd: TDimVariable = _make("qty_bd")
+        self.qty_ad: TDimVariable = _make("qty_ad")
+        self.cash_flow: TDimVariable = _make("cash_flow")
+        self.coupon: TDimVariable = _make("coupon")
+        self.principal: TDimVariable = _make("principal")
+        self.recovery: TDimVariable = _make("recovery")
+        self.credit_loss: TDimVariable = _make("credit_loss")
+        self.interest: TDimVariable = _make("interest")
+        self.extra_spread: TDimVariable = _make("extra_spread")
+        self.market_price: TDimVariable = _make("market_price")
+        self.amortized_price: TDimVariable = _make("amortized_price")
+        self.market_value_bd: TDimVariable = _make("market_value_bd")
+        self.amortized_cost_bd: TDimVariable = _make("amortized_cost_bd")
+        self.market_value_ad: TDimVariable = _make("market_value_ad")
+        self.amortized_cost_ad: TDimVariable = _make("amortized_cost_ad")
+        self.purchase_amount: TDimVariable = _make("purchase_amount")
+        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
+        self.accrued_interest_bd: TDimVariable = _make("accrued_interest_bd")
+        self.accrued_interest_ad: TDimVariable = _make("accrued_interest_ad")
 
 
 class Bond(BaseAsset):
@@ -29,12 +70,7 @@ class Bond(BaseAsset):
     """
     __slots__ = ('_qty', '_params', '_market_price', '_amortized_price', '_yield_curve', 'extra_spread', '_aci',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest',
-                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer',
-                 'tdv_qty_default', 'tdv_qty_maturity', 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_extra_spread',
-                 'tdv_coupon', 'tdv_principal', 'tdv_recovery', 'tdv_credit_loss', 'tdv_interest', 'tdv_market_price',
-                 'tdv_amortized_price', 'tdv_market_value_bd', 'tdv_amortized_cost_bd', 'tdv_market_value_ad',
-                 'tdv_amortized_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds', 'tdv_accrued_interest_bd',
-                 'tdv_accrued_interest_ad',)
+                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer', '_trajectory')
 
     
     def __init__(
@@ -58,6 +94,8 @@ class Bond(BaseAsset):
         bond_cash_flow: BondCashFlow | None = None,
         default_risk: DefaultRisk | DefaultRiskParams | None = None,
         entry_date: pd.Period | None = None,
+        output_variable_tag: str = "bond",
+        output_variable_name_overrides: Mapping[str, str] | None = None,
         check_mode: CheckMode = GLOBAL_CHECK_MODE,
         **kwargs
     ):
@@ -81,6 +119,8 @@ class Bond(BaseAsset):
             extra_spread (float): Extra spread applied on top of the yield curve.
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
+            output_variable_tag (str): Tag applied to bond variables in projection output.
+            output_variable_name_overrides (Mapping[str, str] | None): Maps trajectory fields to output names.
             check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
@@ -120,38 +160,19 @@ class Bond(BaseAsset):
         self.extra_spread: float = extra_spread
         self._aci: float = self._cash_flow_gen.get_accrued_interest(self.period)
 
-        # Initialize TDepVariable
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='bond')
-        self.tdv_qty_default: TDimVariable = create_tdv("qty_default")
-        self.tdv_qty_maturity: TDimVariable = create_tdv("qty_maturity")
-        self.tdv_qty_bd: TDimVariable = create_tdv("qty_bd")
-        self.tdv_qty_ad: TDimVariable = create_tdv("qty_ad")
-        self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
-        self.tdv_coupon: TDimVariable = create_tdv("coupon")
-        self.tdv_principal: TDimVariable = create_tdv("principal")
-        self.tdv_recovery: TDimVariable = create_tdv("recovery")
-        self.tdv_credit_loss: TDimVariable = create_tdv("credit_loss")
-        self.tdv_interest: TDimVariable = create_tdv("interest")
-        self.tdv_extra_spread: TDimVariable = create_tdv("extra_spread")
-        self.tdv_market_price: TDimVariable = create_tdv("market_price")
-        self.tdv_amortized_price: TDimVariable = create_tdv("amortized_price")
-        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
-        self.tdv_amortized_cost_bd: TDimVariable = create_tdv("amortized_cost_bd")
-        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
-        self.tdv_amortized_cost_ad: TDimVariable = create_tdv("amortized_cost_ad")
-        self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
-        self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
-        self.tdv_accrued_interest_bd: TDimVariable = create_tdv("accrued_interest_bd")
-        self.tdv_accrued_interest_ad: TDimVariable = create_tdv("accrued_interest_ad")
+        # Initialize trajectory
+        self._trajectory: BondTrajectory = BondTrajectory(model_engine=model_engine, owner=asset_id,
+                                                          tag=output_variable_tag, names=output_variable_name_overrides)
 
         t = self.time
-        self.tdv_extra_spread[t] = self.extra_spread
-        self.tdv_market_price[t] = self._market_price
-        self.tdv_amortized_price[t] = self._amortized_price
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_market_value_ad[t] = self._market_price * self._qty
-        self.tdv_amortized_cost_ad[t] = self._amortized_price * self._qty
-        self.tdv_accrued_interest_ad[t] = self._aci * self._qty
+        traj = self._trajectory
+        traj.extra_spread[t] = self.extra_spread
+        traj.market_price[t] = self._market_price
+        traj.amortized_price[t] = self._amortized_price
+        traj.qty_ad[t] = self._qty
+        traj.market_value_ad[t] = self._market_price * self._qty
+        traj.amortized_cost_ad[t] = self._amortized_price * self._qty
+        traj.accrued_interest_ad[t] = self._aci * self._qty
 
     @property
     def params(self) -> BondParameters:
@@ -163,12 +184,12 @@ class Bond(BaseAsset):
 
     @property
     def qty_prev(self) -> float:
-        return self.tdv_qty_ad[self.time - 1]
+        return self._trajectory.qty_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def qty_bd(self) -> float:
-        return self.tdv_qty_bd[self.time]
+        return self._trajectory.qty_bd[self.time]
 
     @property
     def market_price(self) -> float:
@@ -186,13 +207,13 @@ class Bond(BaseAsset):
     @property
     def market_value_prev(self) -> float:
         """float: Market value of the bond asset for the previous period's closing value."""
-        return self.tdv_market_value_ad[self.time - 1]
+        return self._trajectory.market_value_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the bond asset before dealing."""
-        return self.tdv_market_value_bd[self.time]
+        return self._trajectory.market_value_bd[self.time]
 
     @property
     def amortized_cost(self) -> float:
@@ -202,13 +223,13 @@ class Bond(BaseAsset):
     @property
     def amortized_cost_prev(self) -> float:
         """float: Amortized cost of the bond asset for the previous period's closing value."""
-        return self.tdv_amortized_cost_ad[self.time - 1]
+        return self._trajectory.amortized_cost_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def amortized_cost_bd(self) -> float:
         """float: Amortized cost of the bond asset before dealing."""
-        return self.tdv_amortized_cost_bd[self.time]
+        return self._trajectory.amortized_cost_bd[self.time]
 
     @property
     @time_guard("_time_marker", require_offset=0)
@@ -253,7 +274,6 @@ class Bond(BaseAsset):
         return None
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
-        maybe_raise_on_compare(at, must_in=("bop", "eop"))
         return (self._params.issue_ym <= self.period < self._params.maturity_ym) if at == "eop" else (
                 self._params.issue_ym < self.period <= self._params.maturity_ym)
 
@@ -355,29 +375,29 @@ class Bond(BaseAsset):
         self._market_price = self._calculate_price()
         self._aci = self._cash_flow_gen.get_accrued_interest(p)
 
-        # Update arrays
-        self.tdv_extra_spread[t] = self.extra_spread
-        self.tdv_market_price[t] = self._market_price
-        self.tdv_amortized_price[t] = self._amortized_price
-        self.tdv_qty_default[t] = qty_def
-        self.tdv_qty_maturity[t] = qty_mat
-        self.tdv_qty_bd[t] = self._qty
-        self.tdv_qty_ad[t] = self._qty
+        traj = self._trajectory
+        traj.extra_spread[t] = self.extra_spread
+        traj.market_price[t] = self._market_price
+        traj.amortized_price[t] = self._amortized_price
+        traj.qty_default[t] = qty_def
+        traj.qty_maturity[t] = qty_mat
+        traj.qty_bd[t] = self._qty
+        traj.qty_ad[t] = self._qty
         market_value = self._market_price * self._qty
-        self.tdv_market_value_bd[t] = market_value
-        self.tdv_market_value_ad[t] = market_value
+        traj.market_value_bd[t] = market_value
+        traj.market_value_ad[t] = market_value
         amortized_cost = self._amortized_price * self._qty
-        self.tdv_amortized_cost_bd[t] = amortized_cost
-        self.tdv_amortized_cost_ad[t] = amortized_cost
-        self.tdv_coupon[t] = self._coupon
-        self.tdv_principal[t] = self._principal
-        self.tdv_recovery[t] = self._recovery
-        self.tdv_credit_loss[t] = self._credit_loss
-        self.tdv_cash_flow[t] = self._cash_flow
-        self.tdv_interest[t] = self._interest
+        traj.amortized_cost_bd[t] = amortized_cost
+        traj.amortized_cost_ad[t] = amortized_cost
+        traj.coupon[t] = self._coupon
+        traj.principal[t] = self._principal
+        traj.recovery[t] = self._recovery
+        traj.credit_loss[t] = self._credit_loss
+        traj.cash_flow[t] = self._cash_flow
+        traj.interest[t] = self._interest
         accrued_interest = self._aci * self._qty
-        self.tdv_accrued_interest_bd[t] = accrued_interest
-        self.tdv_accrued_interest_ad[t] = accrued_interest
+        traj.accrued_interest_bd[t] = accrued_interest
+        traj.accrued_interest_ad[t] = accrued_interest
 
     @property
     @time_guard("_time_marker", require_offset=0)
@@ -452,11 +472,12 @@ class Bond(BaseAsset):
         self._qty -= qty
         self._sale_proceeds += self._market_price * qty
         t = self.time
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_market_value_ad[t] = self.market_value
-        self.tdv_amortized_cost_ad[t] = self.amortized_cost
-        self.tdv_sale_proceeds[t] = self._sale_proceeds
-        self.tdv_accrued_interest_ad[t] = self.accrued_interest
+        traj = self._trajectory
+        traj.qty_ad[t] = self._qty
+        traj.market_value_ad[t] = self.market_value
+        traj.amortized_cost_ad[t] = self.amortized_cost
+        traj.sale_proceeds[t] = self._sale_proceeds
+        traj.accrued_interest_ad[t] = self.accrued_interest
 
     def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
@@ -481,11 +502,12 @@ class Bond(BaseAsset):
         self._qty *= scale
         self._purchase_amount = self._market_price * self._qty
         t = self.time
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_purchase_amount[t] = self._purchase_amount
-        self.tdv_market_value_ad[t] = self.market_value
-        self.tdv_amortized_cost_ad[t] = self.amortized_cost
-        self.tdv_accrued_interest_ad[t] = self.accrued_interest
+        traj = self._trajectory
+        traj.qty_ad[t] = self._qty
+        traj.purchase_amount[t] = self._purchase_amount
+        traj.market_value_ad[t] = self.market_value
+        traj.amortized_cost_ad[t] = self.amortized_cost
+        traj.accrued_interest_ad[t] = self.accrued_interest
         return self
 
     @property
@@ -498,9 +520,10 @@ class Bond(BaseAsset):
         """float: Cash received from selling the bond position during the period."""
         return self._sale_proceeds
 
-    def retrieve_cash_flow(self, t: int) -> float:
-        maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
-        return self.tdv_cash_flow[t]
+    @property
+    def trajectory(self) -> BondTrajectory:
+        """BondTrajectory: Trajectory of the bond asset."""
+        return self._trajectory
 
     def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
         if mode is CheckMode.IGNORE or self.time == 0:

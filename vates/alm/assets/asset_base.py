@@ -1,6 +1,5 @@
 import pandas as pd
 import uuid
-import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from typing import Self, Literal
@@ -17,18 +16,17 @@ class BaseAsset(ABC):
     Abstract base class for all financial assets.
 
     Attributes:
-        _model_ref (weakref.ref[ProjModelEngine]): Model engine reference.
         _asset_id (str): Unique identifier for the asset.
         _entry_date (pd.Period): Purchase date.
         _currency (Currency): Currency of the asset.
-        _attr_aliases (dict[str, str]): Dict of alias to named attribute, {"MV": "market_value"}
+        _attr_aliases (Mapping[str, str]): Mapping of alias to named attribute, {"MV": "market_value"}
     """
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
     _VALUE_ZERO_TOL = 1e-8
     _default_attr_aliases: dict[str, str] = {}
 
-    __slots__ = ('__dict__', '__weakref__', '_model_ref', 'time', 'period', '_time_marker', '_asset_id',
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', '_asset_id',
                  '_entry_date', '_currency', '_attr_aliases',)
 
     def __init__(
@@ -51,7 +49,6 @@ class BaseAsset(ABC):
             currency (Currency): Asset currency.
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute, {"MV": "market_value"}
         """
-        self._model_ref: weakref.ref[ProjModelEngine] = weakref.ref(model_engine) if model_engine is not None else (lambda: None)
         self._asset_id: str = asset_id or str(uuid.uuid4())
         self._entry_date: pd.Period = entry_date or self.period
         self._currency: Currency | None = currency

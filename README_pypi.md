@@ -266,7 +266,7 @@ The `vates.alm` is the subpackage for asset-liability model.
 There are building blocks for model developments:
 
 - assets: `Cash`, `Equity`, `Bond`, `EquityOption`
-- econs: `EquityIndex`, `YieldCurve`, `Spread`, `DefaultRisk`
+- econs: `EquityIndex`, `YieldCurve`, `SpreadCurve`, `DefaultRisk`
 - liabs: `ExternalLiability`
 
 

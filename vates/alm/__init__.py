@@ -9,9 +9,7 @@ from vates.alm.assets import (
     Bond,
     Equity,
     EquityOption,
-    builders,
     rebalance_assets,
-    RebalancedBucket,
 )
 # econs
 from vates.alm.econs import (
@@ -19,7 +17,7 @@ from vates.alm.econs import (
     DefaultRisk,
     DefaultRiskParams,
     EquityIndex,
-    Spread,
+    SpreadCurve,
     YieldCurve,
 )
 # liabs
@@ -39,15 +37,13 @@ __all__ = [
     'Bond',
     'Equity',
     'EquityOption',
-    'builders',
     'rebalance_assets',
-    'RebalancedBucket',
     # econs
     'Currency',
     'DefaultRisk',
     'DefaultRiskParams',
     'EquityIndex',
-    'Spread',
+    'SpreadCurve',
     'YieldCurve',
     # liabs
     'BaseLiability',

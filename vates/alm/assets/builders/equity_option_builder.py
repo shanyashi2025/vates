@@ -37,6 +37,8 @@ class EquityOptionBuilder:
         price: float | None = None,
         volatility: float| None = None,
         q: float = 0.0,
+        output_variable_tag: str = "equity_option",
+        output_variable_name_overrides: Mapping[str, str] | None = None,
         **kwargs
     ):
         """
@@ -81,7 +83,9 @@ class EquityOptionBuilder:
 
         self.price: float | None = price
         self.volatility: float | None = volatility
-        self.additional_kwargs = kwargs
+        self.output_variable_tag: str = output_variable_tag
+        self.output_variable_name_overrides: Mapping[str, str] | None = output_variable_name_overrides
+        self.kwargs = kwargs
 
     @property
     def os_term_m(self) -> int:
@@ -133,5 +137,7 @@ class EquityOptionBuilder:
             risk_free_yield_curve=self.rf_curve,
             volatility=self.volatility,
             q=self.q,
-            **self.additional_kwargs
+            output_variable_tag=self.output_variable_tag,
+            output_variable_name_overrides=self.output_variable_name_overrides,
+            **self.kwargs
         )

@@ -4,7 +4,6 @@ from typing import Literal
 
 from vates._core import ProjModelEngine, time_synchronized, TDimVariable, TDimArrayVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import maybe_raise_on_compare
 from vates.alm import BaseAsset, BaseLiability
 
 from .utils import sum_attr, sum_attr_by_group
@@ -181,7 +180,6 @@ class AssetRecorder:
             "investment_return_bd", "investment_return_ad", "rate_of_return_bd", "rate_of_return_ad"],
         basis: str | None = None, category: str | None = None
     ) -> float:
-        maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
         bas_idx = self.report_bases.index(basis) if basis else len(self.report_bases) + 1
         if category is None:
             if kind == "cash_flow": return self.tdv_tot_cf[t]

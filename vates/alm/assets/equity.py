@@ -5,9 +5,30 @@ from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import time_guard, maybe_raise_on_compare
+from vates.utils import time_guard
 from vates.alm.econs import Currency, EquityIndex
 from vates.alm.assets.asset_base import BaseAsset
+
+
+class EquityTrajectory:
+    __slots__ = ('cash_flow', 'dividend', 'purchase_amount', 'sale_proceeds', 'market_value_bd', 'market_value_ad',
+                 'historical_cost_bd', 'historical_cost_ad',)
+    _FIELDS = frozenset({'cash_flow', 'dividend', 'purchase_amount', 'sale_proceeds', 'market_value_bd',
+                         'market_value_ad', 'historical_cost_bd', 'historical_cost_ad',})
+
+    def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
+        names = dict(names or {})
+        resolved_names = {field: names.get(field, field) for field in self._FIELDS}
+        def _make(field: str) -> TDimVariable:
+            return make_proj_variable(resolved_names[field], model_engine=model_engine, owner=owner, tag=tag)
+        self.cash_flow: TDimVariable = _make("cash_flow")
+        self.dividend: TDimVariable = _make("dividend")
+        self.market_value_bd: TDimVariable = _make("market_value_bd")
+        self.market_value_ad: TDimVariable = _make("market_value_ad")
+        self.historical_cost_bd: TDimVariable = _make("historical_cost_bd")
+        self.historical_cost_ad: TDimVariable = _make("historical_cost_ad")
+        self.purchase_amount: TDimVariable = _make("purchase_amount")
+        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
 
 
 class Equity(BaseAsset):
@@ -18,13 +39,10 @@ class Equity(BaseAsset):
         _equity_index (EquityIndex): Associated equity index.
         _market_value (float): Market value of the equity asset.
         _historical_cost (float): Cost basis of the equity asset.
-        tdv_dividend (float): Dividend for the current period.
+
     """
     __slots__ = ('_equity_index', '_market_value', '_historical_cost', '_cash_flow', '_dividend',
-                 '_purchase_amount', '_sale_proceeds',
-                 'tdv_cash_flow', 'tdv_dividend', 'tdv_market_value_bd', 'tdv_market_value_ad',
-                 'tdv_historical_cost_bd',
-                 'tdv_historical_cost_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+                 '_purchase_amount', '_sale_proceeds', '_trajectory',)
 
     def __init__(
         self,
@@ -37,6 +55,8 @@ class Equity(BaseAsset):
         asset_id: str = "",
         currency: Currency | None = None,
         entry_date: pd.Period | None = None,
+        output_variable_tag: str = "equity",
+        output_variable_name_overrides: Mapping[str, str] | None = None,
         **kwargs
     ):
         """
@@ -50,6 +70,8 @@ class Equity(BaseAsset):
             equity_index (EquityIndex): Associated equity index.
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
+            output_variable_tag (str): Tag applied to equity variables in projection output.
+            output_variable_name_overrides (Mapping[str, str] | None): Maps trajectory fields to output names.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
                          attr_aliases=attr_aliases, **kwargs)
@@ -61,19 +83,13 @@ class Equity(BaseAsset):
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
 
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='equity')
-        self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
-        self.tdv_dividend: TDimVariable = create_tdv("dividend")
-        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
-        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
-        self.tdv_historical_cost_bd: TDimVariable = create_tdv("historical_cost_bd")
-        self.tdv_historical_cost_ad: TDimVariable = create_tdv("historical_cost_ad")
-        self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
-        self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
+        self._trajectory: EquityTrajectory = EquityTrajectory(
+            model_engine=model_engine, owner=asset_id, tag=output_variable_tag, names=output_variable_name_overrides)
 
         t = self.time
-        self.tdv_market_value_ad[t] = self._market_value
-        self.tdv_historical_cost_ad[t] = self._historical_cost
+        traj = self._trajectory
+        traj.market_value_ad[t] = self._market_value
+        traj.historical_cost_ad[t] = self._historical_cost
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
         return True
@@ -94,12 +110,13 @@ class Equity(BaseAsset):
         self._market_value = self._market_value * (1 + self._equity_index.price_return)
 
         t = self.time
-        self.tdv_dividend[t] = self._dividend
-        self.tdv_cash_flow[t] = self._cash_flow
-        self.tdv_market_value_bd[t] = self._market_value
-        self.tdv_market_value_ad[t] = self._market_value
-        self.tdv_historical_cost_bd[t] = self._historical_cost
-        self.tdv_historical_cost_ad[t] = self._historical_cost
+        traj = self._trajectory
+        traj.dividend[t] = self._dividend
+        traj.cash_flow[t] = self._cash_flow
+        traj.market_value_bd[t] = self._market_value
+        traj.market_value_ad[t] = self._market_value
+        traj.historical_cost_bd[t] = self._historical_cost
+        traj.historical_cost_ad[t] = self._historical_cost
 
     @time_guard("_time_marker", require_offset=0)
     def buy_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
@@ -119,10 +136,11 @@ class Equity(BaseAsset):
         self._purchase_amount += amount
         self._market_value = self._nonzero(self._market_value + amount)
         self._historical_cost = self._nonzero(self._historical_cost + amount)
+        traj = self._trajectory
         t = self.time
-        self.tdv_market_value_ad[t] = self._market_value
-        self.tdv_historical_cost_ad[t] = self._historical_cost
-        self.tdv_purchase_amount[t] = self._purchase_amount
+        traj.market_value_ad[t] = self._market_value
+        traj.historical_cost_ad[t] = self._historical_cost
+        traj.purchase_amount[t] = self._purchase_amount
 
     @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
@@ -146,9 +164,10 @@ class Equity(BaseAsset):
         self._market_value = self._nonzero(self._market_value - amount)
         self._historical_cost = self._nonzero(self._historical_cost * (1 - proportion))
         t = self.time
-        self.tdv_market_value_ad[t] = self._market_value
-        self.tdv_historical_cost_ad[t] = self._historical_cost
-        self.tdv_sale_proceeds[t] = self._sale_proceeds
+        traj = self._trajectory
+        traj.market_value_ad[t] = self._market_value
+        traj.historical_cost_ad[t] = self._historical_cost
+        traj.sale_proceeds[t] = self._sale_proceeds
 
     @property
     def purchase_amount(self) -> float:
@@ -180,9 +199,10 @@ class Equity(BaseAsset):
         self._historical_cost = amount
         self._purchase_amount = amount
         t = self.time
-        self.tdv_market_value_ad[t] = self._market_value
-        self.tdv_historical_cost_ad[t] = self._historical_cost
-        self.tdv_purchase_amount[t] = self._purchase_amount
+        traj = self._trajectory
+        traj.market_value_ad[t] = self._market_value
+        traj.historical_cost_ad[t] = self._historical_cost
+        traj.purchase_amount[t] = self._purchase_amount
         return self
 
     @property
@@ -193,13 +213,13 @@ class Equity(BaseAsset):
     @property
     def market_value_prev(self) -> float:
         """float: Market value of the equity asset for the previous period's closing value."""
-        return self.tdv_market_value_ad[self.time - 1]
+        return self._trajectory.market_value_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the equity asset before dealing."""
-        return self.tdv_market_value_bd[self.time]
+        return self._trajectory.market_value_bd[self.time] if self.time >= 1 else float("nan")
 
     @property
     def historical_cost(self) -> float:
@@ -209,13 +229,13 @@ class Equity(BaseAsset):
     @property
     def historical_cost_prev(self) -> float:
         """float: Historical cost of the equity asset for the previous period's closing value."""
-        return self.tdv_historical_cost_ad[self.time - 1]
+        return self._trajectory.historical_cost_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def historical_cost_bd(self) -> float:
         """float: Historical cost of the equity asset before dealing."""
-        return self.tdv_historical_cost_bd[self.time]
+        return self._trajectory.historical_cost_bd[self.time]
 
     @property
     @time_guard("_time_marker", require_offset=0)
@@ -229,9 +249,10 @@ class Equity(BaseAsset):
         """float: Dividend in period"""
         return self._dividend
 
-    def retrieve_cash_flow(self, t: int) -> float:
-        maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
-        return self.tdv_cash_flow[t]
+    @property
+    def trajectory(self) -> EquityTrajectory:
+        """EquityTrajectory: Trajectory of the equity asset."""
+        return self._trajectory
 
     def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
         if mode is CheckMode.IGNORE or self.time == 0:

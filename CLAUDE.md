@@ -84,7 +84,7 @@ projection. `vates/alm/assets/asset_base.py` is the canonical example
 
 High-level Asset–Liability Management building blocks that plug into the projection engine:
 
-- **`econs/`** — economic context: `YieldCurve`, `Spread`, `DefaultRisk`, `EquityIndex`, `Currency`. 
+- **`econs/`** — economic context: `YieldCurve`, `SpreadCurve`, `DefaultRisk`, `EquityIndex`, `Currency`.
   These shall be updated each time-step before assets roll forward.
 - **`assets/`** — asset classes (`Cash`, `Equity`, `Bond`, `EquityOption`) built on the `BaseAsset` abstract base. 
   Each asset implements a `roll_forward()`. `create_asset(cls_or_name, build_pipeline, ...)` is the factory: plain

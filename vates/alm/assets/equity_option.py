@@ -1,15 +1,40 @@
 import math
 import pandas as pd
-import warnings
 from collections.abc import Mapping
 from typing import Literal, Self
 
 from vates._core import ProjModelEngine, TDimVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
-from vates.utils import time_guard, maybe_raise_on_compare
+from vates.utils import time_guard
 from vates.finmath import BlackScholesCalculator, Greeks
 from vates.alm.econs import Currency, EquityIndex, YieldCurve
 from vates.alm.assets.asset_base import BaseAsset
+
+
+class EquityOptionTrajectory:
+    __slots__ = ('qty_bd', 'qty_ad', 'cash_flow', 'payoff', 'stock_price', 'price', 'volatility', 'q',
+                 'market_value_bd', 'market_value_ad', 'purchase_amount', 'sale_proceeds',)
+    _FIELDS = frozenset({
+        'qty_bd', 'qty_ad', 'cash_flow', 'payoff', 'stock_price', 'price', 'volatility', 'q',
+        'market_value_bd', 'market_value_ad', 'purchase_amount', 'sale_proceeds',})
+
+    def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
+        names = dict(names or {})
+        resolved_names = {field: names.get(field, field) for field in self._FIELDS}
+        def _make(field: str) -> TDimVariable:
+            return make_proj_variable(resolved_names[field], model_engine=model_engine, owner=owner, tag=tag)
+        self.qty_bd: TDimVariable = _make("qty_bd")
+        self.qty_ad: TDimVariable = _make("qty_ad")
+        self.cash_flow: TDimVariable = _make("cash_flow")
+        self.payoff: TDimVariable = _make("payoff")
+        self.stock_price: TDimVariable = _make("stock_price")
+        self.price: TDimVariable = _make("price")
+        self.volatility: TDimVariable = _make("volatility")
+        self.q: TDimVariable = _make("q")
+        self.market_value_bd: TDimVariable = _make("market_value_bd")
+        self.market_value_ad: TDimVariable = _make("market_value_ad")
+        self.purchase_amount: TDimVariable = _make("purchase_amount")
+        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
 
 
 class EquityOption(BaseAsset):
@@ -28,11 +53,9 @@ class EquityOption(BaseAsset):
         volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
         q (float): Dividend yield assumption (continuously compounded).
     """
-    __slots__ = ('_qty', '_call_put', '_exercise_date', '_exercise_ym', '_price', '_stock_price', '_strike_price', '_equity_index',
-                 '_index_return_kind', '_rf_curve', '_volatility', '_cash_flow', '_payoff', '_purchase_amount', '_sale_proceeds',
-                 'tdv_qty_bd', 'tdv_qty_ad', 'tdv_cash_flow', 'tdv_payoff', 'tdv_stock_price', 'tdv_price',
-                 'tdv_volatility', 'tdv_q', 'q',
-                 'tdv_market_value_bd', 'tdv_market_value_ad', 'tdv_purchase_amount', 'tdv_sale_proceeds',)
+    __slots__ = ('_qty', '_call_put', '_exercise_date', '_exercise_ym', '_price', '_stock_price', '_strike_price',
+                 '_equity_index', '_index_return_kind', '_rf_curve', '_cash_flow', '_payoff', '_purchase_amount',
+                 '_sale_proceeds', 'volatility', 'q', '_trajectory',)
 
     def __init__(
         self,
@@ -53,6 +76,8 @@ class EquityOption(BaseAsset):
         currency: Currency | None = None,
         attr_aliases: Mapping[str, str] | None = None,
         entry_date: pd.Period | None = None,
+        output_variable_tag: str = "equity_option",
+        output_variable_name_overrides: Mapping[str, str] | None = None,
         check_mode: CheckMode = GLOBAL_CHECK_MODE,
         **kwargs
     ):
@@ -77,6 +102,8 @@ class EquityOption(BaseAsset):
             attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             require_validation (bool): True to perform initial validation.
+            output_variable_tag (str): Tag applied to equity option variables in projection output.
+            output_variable_name_overrides (Mapping[str, str] | None): Maps trajectory fields to output names.
             check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
@@ -107,28 +134,17 @@ class EquityOption(BaseAsset):
         self.volatility: float = volatility
         self.q: float = q
 
-        # create array variables
-        create_tdv = lambda name: make_proj_variable(name, model_engine=model_engine, owner=asset_id, tag='equity_option')
-        self.tdv_qty_bd: TDimVariable = create_tdv("qty_bd")
-        self.tdv_qty_ad: TDimVariable = create_tdv("qty_ad")
-        self.tdv_cash_flow: TDimVariable = create_tdv("cash_flow")
-        self.tdv_payoff: TDimVariable = create_tdv("payoff")
-        self.tdv_stock_price: TDimVariable = create_tdv("stock_price")
-        self.tdv_volatility: TDimVariable = create_tdv("volatility")
-        self.tdv_q: TDimVariable = create_tdv("q")
-        self.tdv_price: TDimVariable = create_tdv("price")
-        self.tdv_market_value_bd: TDimVariable = create_tdv("market_value_bd")
-        self.tdv_market_value_ad: TDimVariable = create_tdv("market_value_ad")
-        self.tdv_purchase_amount: TDimVariable = create_tdv("purchase_amount")
-        self.tdv_sale_proceeds: TDimVariable = create_tdv("sale_proceeds")
+        self._trajectory: EquityOptionTrajectory = EquityOptionTrajectory(
+            model_engine=model_engine, owner=asset_id, tag=output_variable_tag, names=output_variable_name_overrides)
 
         t = self.time
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_stock_price[t] = self._stock_price
-        self.tdv_volatility[t] = self.volatility
-        self.tdv_q[t] = self.q
-        self.tdv_price[t] = self._price
-        self.tdv_market_value_ad[t] = self.market_value
+        traj = self._trajectory
+        traj.qty_ad[t] = self._qty
+        traj.stock_price[t] = self._stock_price
+        traj.volatility[t] = self.volatility
+        traj.q[t] = self.q
+        traj.price[t] = self._price
+        traj.market_value_ad[t] = self.market_value
 
     @property
     def qty(self) -> float:
@@ -136,12 +152,12 @@ class EquityOption(BaseAsset):
 
     @property
     def qty_prev(self) -> float:
-        return self.tdv_qty_ad[self.time - 1]
+        return self._trajectory.qty_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def qty_bd(self) -> float:
-        return self.tdv_qty_bd[self.time]
+        return self._trajectory.qty_bd[self.time]
 
     @property
     def exercise_date(self) -> pd.Period:
@@ -152,7 +168,6 @@ class EquityOption(BaseAsset):
         return max((self._exercise_ym - self.period).n, 0)
 
     def is_alive(self, at: Literal["bop", "eop"], /) -> bool:
-        maybe_raise_on_compare(at, must_in=("bop", "eop"))
         return (self.period < self._exercise_date) if at == "eop" else (self.period <= self._exercise_date)
 
     def _on_time_change(self) -> None:
@@ -175,8 +190,6 @@ class EquityOption(BaseAsset):
             q (float | None): Continuous annual dividend yield; if None, the previous value is retained.
 
         """
-        t = self.time
-
         if not self.is_alive("bop"):
             self._qty = 0
             self._price = 0
@@ -200,17 +213,19 @@ class EquityOption(BaseAsset):
             self._price, self.volatility, self.q = 0.0, 0.0, 0.0
 
         self._cash_flow = self._payoff
-        self.tdv_qty_bd[t] = self._qty
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_stock_price[t] = self._stock_price
-        self.tdv_volatility[t] = self.volatility
-        self.tdv_q[t] = self.q
-        self.tdv_price[t] = self._price
+        t = self.time
+        traj = self._trajectory
+        traj.qty_bd[t] = self._qty
+        traj.qty_ad[t] = self._qty
+        traj.stock_price[t] = self._stock_price
+        traj.volatility[t] = self.volatility
+        traj.q[t] = self.q
+        traj.price[t] = self._price
         market_value = self._price * self._qty
-        self.tdv_market_value_bd[t] = market_value
-        self.tdv_market_value_ad[t] = market_value
-        self.tdv_cash_flow[t] = self._cash_flow
-        self.tdv_payoff[t] = self._payoff
+        traj.market_value_bd[t] = market_value
+        traj.market_value_ad[t] = market_value
+        traj.cash_flow[t] = self._cash_flow
+        traj.payoff[t] = self._payoff
 
     def get_greeks(self) -> Greeks:
         """
@@ -262,9 +277,10 @@ class EquityOption(BaseAsset):
         self._qty -= qty
         self._sale_proceeds += self._price * qty
         t = self.time
-        self.tdv_qty_ad[t] = self._qty
-        self.tdv_market_value_ad[t] = self.market_value
-        self.tdv_sale_proceeds[t] = self._sale_proceeds
+        traj = self._trajectory
+        traj.qty_ad[t] = self._qty
+        traj.market_value_ad[t] = self.market_value
+        traj.sale_proceeds[t] = self._sale_proceeds
 
     def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
@@ -281,7 +297,11 @@ class EquityOption(BaseAsset):
             return None
         self._qty *= scale
         self._purchase_amount = self._price * self._qty
-        self.tdv_purchase_amount[self.time] = self._purchase_amount
+        t = self.time
+        traj = self._trajectory
+        traj.qty_ad[t] = self._qty
+        traj.market_value_ad[t] = self.market_value
+        traj.purchase_amount[t] = self._purchase_amount
         return self
 
     @property
@@ -296,13 +316,13 @@ class EquityOption(BaseAsset):
     @property
     def market_value_prev(self) -> float:
         """float: Market value of the equity option asset for the previous period's closing value."""
-        return self.tdv_market_value_ad[self.time - 1]
+        return self._trajectory.market_value_ad[self.time - 1] if self.time > 0 else float("nan")
 
     @property
     @time_guard("_time_marker", require_offset=0)
     def market_value_bd(self) -> float:
         """float: Market value of the equity option asset before dealing."""
-        return self.tdv_market_value_bd[self.time]
+        return self._trajectory.market_value_bd[self.time]
 
     @property
     @time_guard("_time_marker", require_offset=0)
@@ -326,9 +346,10 @@ class EquityOption(BaseAsset):
         """float: Cash received from disposing of equity options during the period."""
         return self._sale_proceeds
 
-    def retrieve_cash_flow(self, t: int) -> float:
-        maybe_raise_on_compare(t, must_ge=0, must_le=self.time)
-        return self.tdv_cash_flow[t]
+    @property
+    def trajectory(self) -> EquityOptionTrajectory:
+        """EquityOptionTrajectory: Trajectory of the equity option asset."""
+        return self._trajectory
 
     def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
         if mode is CheckMode.IGNORE or self.time == 0:

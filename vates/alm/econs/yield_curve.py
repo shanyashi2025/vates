@@ -1,11 +1,31 @@
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from collections.abc import Mapping, Iterable
 from typing import Literal
 
 from vates._core import ProjModelEngine, time_synchronized, TDimArrayVariable, make_proj_variable
 from vates.finmath import InterestRateTermStructure
 from vates.utils import TimeMarker, time_guard
+
+
+class YieldCurveTrajectory:
+    __slots__ = ('spot', '_terms')
+    _FIELDS = frozenset({'spot_rate',})
+    _TERMS: tuple[int, ...] = tuple((*range(12, 61, 12), *range(120, 601, 120)))  # default: 1/2/3/4/5/10/20/30/40/50Y
+
+    def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str,
+                 name_terms: Mapping[str, tuple[str, Iterable[int]]] | None):
+        name_terms = dict(name_terms or {})
+        resolved_name_terms = {field: (name_terms.get(field, (field, self._TERMS))) for field in self._FIELDS}
+        def _make(field: str) -> tuple[TDimArrayVariable, Iterable[int]]:
+            name, terms = resolved_name_terms[field]
+            return make_proj_variable(name, model_engine=model_engine, owner=owner, tag=tag, dims=[terms]), terms
+        self.spot, self._terms = _make("spot_rate")
+
+    def update(self, t: int, spot: npt.NDArray[np.float64]) -> None:
+        n = len(spot)
+        self.spot[t] = np.array([0.0 if i >= n else spot[i] for i in self._terms])
 
 
 @time_synchronized("model_engine")
@@ -20,33 +40,31 @@ class YieldCurve:
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
     _curve: InterestRateTermStructure
-    _default_output_terms: tuple[int, ...] = tuple((
-        *range(12, 61, 12), *range(120, 601, 120)))  # default: 1/2/3/4/5/10/20/30/40/50Y
 
-    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker',
-                 'curve_id', '_curve', '_output_terms', 'tdv_spot',)
+    __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', 'curve_id', '_curve', '_trajectory', )
 
     def __init__(
         self,
         curve_id: str,
         *,
         model_engine: ProjModelEngine | None = None,
-        output_terms: list[int] | tuple[int, ...] | None = None,
+        output_variable_tag: str = "yield_curve",
+        output_variable_name_terms_overrides: Mapping[str, tuple[str, Iterable[int]]] | None = None,
     ) -> None:
         """
         Initialize a YieldCurve object.
 
         Args:
             curve_id (str): Unique identifier for this yield curve.
-            output_terms (list[int] | None): List of terms (in months) to be output.
+            output_variable_tag (str): Tag applied to variables in projection output.
+            output_variable_name_terms_overrides (Mapping[str, tuple[str, Iterable[int]]] | None): Maps trajectory
+                fields to output names and terms.
         """
         self.curve_id: str = curve_id
         self._curve: InterestRateTermStructure = InterestRateTermStructure.empty(1)
-        self._output_terms: list[int] | tuple[int, ...] = (output_terms if output_terms is not None else
-                                                           self._default_output_terms)
-
-        self.tdv_spot: TDimArrayVariable = make_proj_variable(
-            "spot_rate", owner=curve_id, tag='yield_curve', dims=[self._output_terms], model_engine=model_engine)
+        self._trajectory: YieldCurveTrajectory = YieldCurveTrajectory(
+            model_engine=model_engine, owner=curve_id, tag=output_variable_tag,
+            name_terms=output_variable_name_terms_overrides)
         self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
 
     @time_guard("_time_marker", mark=True)
@@ -69,11 +87,7 @@ class YieldCurve:
                 self._curve = InterestRateTermStructure.from_discount(value, interval_unit="M")
             else:
                 raise ValueError(f"Invalid {kind=}, expected: ('spot', 'forward', 'discount').")
-
-        spot = self._curve.spot
-        n = len(spot)
-        self.tdv_spot[self.time] = np.array([0.0 if i >= n else spot[i] for i in self._output_terms])
-
+        self._trajectory.update(t=self.time, spot=self._curve.spot)
 
     @property
     @time_guard("_time_marker", require_offset=0)
@@ -101,3 +115,8 @@ class YieldCurve:
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self.curve_id}'"
+
+    @property
+    def trajectory(self) -> YieldCurveTrajectory:
+        """YieldCurveTrajectory: Trajectory of the yield curve."""
+        return self._trajectory

@@ -44,6 +44,8 @@ class BondBuilder:
         amortized_price: float| None = None,
         market_price: float| None = None,
         extra_spread: float| None = None,
+        output_variable_tag: str = "bond",
+        output_variable_name_overrides: Mapping[str, str] | None = None,
         **kwargs
     ):
         """
@@ -69,6 +71,8 @@ class BondBuilder:
                 profile bonds (usually 0), calibrated to the observed market price for existing bonds, or set to 0 for
                 risk-neutral valuation.
             amortized_price (float | None): Amortized cost price (dirty value).
+            output_variable_tag (str): Tag applied to bond variables in projection output.
+            output_variable_name_overrides (Mapping[str, str] | None): Maps trajectory fields to output names.
         """
         self.model_engine: ProjModelEngine = model_engine
         self.asset_id: str = asset_id
@@ -97,6 +101,8 @@ class BondBuilder:
         self.amortized_price: float | None = amortized_price
         self.market_price: float | None = market_price
         self.extra_spread: float | None = extra_spread
+        self.output_variable_tag: str = output_variable_tag
+        self.output_variable_name_overrides: Mapping[str, str] | None = output_variable_name_overrides
         self._kwargs: dict = kwargs
 
     @property
@@ -278,5 +284,7 @@ class BondBuilder:
             yield_curve=self.yield_curve,
             default_risk=self.default_risk,
             entry_date=self.entry_date,
+            output_variable_tag=self.output_variable_tag,
+            output_variable_name_overrides=self.output_variable_name_overrides,
             **self._kwargs
         )

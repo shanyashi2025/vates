@@ -265,8 +265,8 @@ class Fund:
                 mv_price = obj._market_price
                 obj.roll_forward()
                 obj._market_price = mv_price  # hack
-                obj.tdv_market_value_bd[self.time] = mv_price * obj.qty
-                obj.tdv_market_value_ad[self.time] = mv_price * obj.qty
+                obj.trajectory.market_value_bd[self.time] = mv_price * obj.qty
+                obj.trajectory.market_value_ad[self.time] = mv_price * obj.qty
             else:
                 obj.roll_forward()
         self.asset_rec.record_before_dealing()

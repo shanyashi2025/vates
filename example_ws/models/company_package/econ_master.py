@@ -6,7 +6,7 @@ from typing import Any, Callable, Self
 
 from vates import ProjModelEngine
 from vates._core import time_synchronized
-from vates.alm.econs import YieldCurve, Spread, DefaultRisk, EquityIndex, Currency, make_risk_adjusted_rates
+from vates.alm.econs import YieldCurve, SpreadCurve, DefaultRisk, EquityIndex, Currency, make_risk_adjusted_rates
 from vates.finmath import interpolate_interest_rates
 from vates.utils import KeyedArray
 from .utils import parse_int_list_from_str
@@ -82,7 +82,7 @@ class EconMaster:
         self,
         *,
         base_yield_curves: list[EconContext[YieldCurve]] | None = None,
-        spreads: list[EconContext[Spread]] | None = None,
+        spreads: list[EconContext[SpreadCurve]] | None = None,
         default_risks: list[EconContext[DefaultRisk]] | None = None,
         equity_indices: list[EconContext[EquityIndex]] | None = None,
         currencies: list[EconContext[Currency]] | None = None,
@@ -91,7 +91,7 @@ class EconMaster:
         esg_step_map: dict | Callable | None = None,
     ) -> None:
         self.base_yield_curves: list[EconContext[YieldCurve]] = base_yield_curves or []
-        self.spreads: list[EconContext[Spread]] = spreads or []
+        self.spreads: list[EconContext[SpreadCurve]] = spreads or []
         self.default_risks: list[EconContext[DefaultRisk]] = default_risks or []
         self.equity_indices: list[EconContext[EquityIndex]] = equity_indices or []
         self.currencies: list[EconContext[Currency]] = currencies or []
@@ -107,7 +107,7 @@ class EconMaster:
                 return obj
         raise ValueError(f"No yield curve: '{key}'")
 
-    def get_spread(self, key: str) -> Spread | None:
+    def get_spread(self, key: str) -> SpreadCurve | None:
         for x in self.spreads:
             obj = x.econ_obj
             if obj.spread_id == key:
@@ -230,15 +230,15 @@ class EconMaster:
         ctx.econ_obj.update(kind=kind, value=interpolate_interest_rates(term, rates, interp_method=var.interp_method))
 
     @staticmethod
-    def update_spread(ctx: EconContext[Spread], date_col: str | None) -> None:
+    def update_spread(ctx: EconContext[SpreadCurve], date_col: str | None) -> None:
         """
         Update spread(s) with ESG data.
 
         Args:
-            ctx (EconContext[Spread]): spread(s) to update.
+            ctx (EconContext[SpreadCurve]): spread(s) to update.
             date_col (str): Date column.
         """
-        econ_obj: Spread = ctx.econ_obj
+        econ_obj: SpreadCurve = ctx.econ_obj
 
         if date_col is None:
             econ_obj.update()
@@ -269,7 +269,7 @@ class EconMaster:
         )
 
     @staticmethod
-    def update_risk_adj_curves(curve: YieldCurve, rf_curve: YieldCurve, spread: Spread | None, date_col: str | None
+    def update_risk_adj_curves(curve: YieldCurve, rf_curve: YieldCurve, spread: SpreadCurve | None, date_col: str | None
                                ) -> None:
         if curve is rf_curve:
             return
@@ -334,8 +334,9 @@ class EconMaster:
 
         if date_col is None:  # apply compound growth
             t = obj.time
-            tri_1, tri_2 = obj.retrieve_total_return_index(t - 1), obj.retrieve_total_return_index(t - 2)
-            pri_1, pri_2 = obj.retrieve_price_return_index(t - 1), obj.retrieve_price_return_index(t - 2)
+            traj = obj.trajectory
+            tri_1, tri_2 = traj.total_return_index[t - 1], traj.total_return_index[t - 2]
+            pri_1, pri_2 = traj.price_return_index[t - 1], traj.price_return_index[t - 2]
             total_return_index = tri_1 * tri_1 / tri_2
             price_return_index = pri_1 * pri_1 / pri_2
             obj.update(total_return_index=total_return_index, price_return_index=price_return_index)
@@ -409,7 +410,7 @@ class EconMaster:
         )
         spreads = cls.build_esg_context(
             model_engine=model_engine,
-            econ_cls=Spread,
+            econ_cls=SpreadCurve,
             econ_obj_kw="spread_id",
             esg_params=esg_params.get("spreads"),
             esg_df=esg_df,
