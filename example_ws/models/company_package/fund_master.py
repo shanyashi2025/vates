@@ -3,7 +3,7 @@ import warnings
 from typing import Literal, Self
 
 from vates import ProjModelEngine, time_synchronized
-from vates.alm import FundConstituents, rebalance_assets, BaseAsset, Cash, Bond
+from vates.alm import rebalance_assets, BaseAsset, Cash, Bond, BaseLiability
 
 from .asset_master import AssetMaster
 from .econ_master import EconMaster
@@ -33,7 +33,9 @@ class Fund:
         self.rebalance_frequency: int = rebalance_frequency
         self.allocation_group_strategies: dict[str, LiteralStrategy] = allocation_group_strategies
         self.is_shareholder_fund: bool = is_shareholder_fund
-        self.constituents: FundConstituents = FundConstituents()
+        self.assets: list[BaseAsset] = list[BaseAsset]()
+        self.liabilities: list[BaseLiability] = list[BaseLiability]()
+        self.unalloc_cash: float = 0.0
         self._primary_cash_asset: Cash | None = None
 
     def build_recorders(
@@ -45,12 +47,12 @@ class Fund:
         other_cash_flow_kinds: list[str] | tuple[str, ...] = ("proceeds_transfer",),
     ) -> None:
         self.asset_rec: AssetRecorder = AssetRecorder(
-            name=self.fund_id, model_engine=self.model_engine, assets=self.constituents.assets,
+            name=self.fund_id, model_engine=self.model_engine, assets=self.assets,
             report_bases=asset_report_bases, category_attr_name="category", categories=asset_categories,
             size_measure_name=self.asset_size_measure_name, allocation_group_attr_name="allocation_group",
             allocation_group_keys=list(self.allocation_group_strategies.keys()))
         self.liability_rec: LiabilityRecorder = LiabilityRecorder(
-            name=self.fund_id, model_engine=self.model_engine, liabilities=self.constituents.liabilities,
+            name=self.fund_id, model_engine=self.model_engine, liabilities=self.liabilities,
             output_attrs_bd=output_liability_attrs_bd, output_attrs_ad=output_liability_attrs_ad)
         self.other_rec: OtherRecorder = OtherRecorder(
             name=self.fund_id, model_engine=self.model_engine, other_cash_flow_kinds=other_cash_flow_kinds)
@@ -58,19 +60,19 @@ class Fund:
     def add_asset_from_df(self, df_dict: dict, econ_master: EconMaster) -> None:
         assets = AssetMaster.existing_from_df(model_engine=self.model_engine, fund_id=self.fund_id, df_dict=df_dict,
                                               econ_master=econ_master,).all
-        self.constituents.add_asset(assets)
+        self.assets.extend(assets)
 
     def add_liability_from_df(self, df: pd.DataFrame, epl_df: pd.DataFrame, currencies: list) -> None:
         if self.is_shareholder_fund:
             return
         liabilities = build_liabilities(model_engine=self.model_engine, fund_id=self.fund_id, df=df, epl_df=epl_df,
                                         currencies=currencies)
-        self.constituents.add_liability(liabilities)
+        self.liabilities.extend(liabilities)
 
     def _get_primary_cash_asset(self) -> Cash | None:
         if self._primary_cash_asset is None or not self._primary_cash_asset.is_alive("eop"):
             self._primary_cash_asset = None
-            for asset in self.constituents.assets:
+            for asset in self.assets:
                 if isinstance(asset, Cash) and asset.is_alive("eop"):
                     self._primary_cash_asset = asset
                     break
@@ -86,32 +88,33 @@ class Fund:
             return self.period.month % (12 / freq) == 0
         raise ValueError(f"'{self.fund_id}': invalid fund rebalance frequency {freq}, expected (1, 2, 4, 12).")
 
+    def _sum_liability_attr(self, attr_name: str) -> float:
+        return sum(getattr(obj, attr_name, 0) for obj in self.liabilities)
+
     @property
     def total_size(self) -> float:
-        constituents = self.constituents
         kind = self.fund_size_kind.upper()
         if kind == "FUND":
-            return constituents.get_asset_attr(self.asset_size_measure_name) + constituents.unallocated_cash.balance
+            return sum(getattr(obj, self.asset_size_measure_name, 0) for obj in self.assets) + self.unalloc_cash
         elif kind == "MATH_RES":
-            return constituents.get_liability_attr("math_res_if")
+            return self._sum_liability_attr("math_res_if")
         elif kind == "SURR_VALUE":
-            return constituents.get_liability_attr("surr_val_if")
+            return self._sum_liability_attr("surr_val_if")
         elif kind == "ACCT_VALUE":
-            return constituents.get_liability_attr("acct_val_if")
+            return self._sum_liability_attr("acct_val_if")
         elif kind == "ASSET_SHARE":
-            return constituents.get_liability_attr("asset_share_if_bd")
+            return self._sum_liability_attr("asset_share_if_bd")
         elif kind == "MAX_AS_MATH":
-            return max(constituents.get_liability_attr("asset_share_if_bd"), constituents.get_liability_attr("math_res_if"))
+            return max(self._sum_liability_attr("asset_share_if_bd"), self._sum_liability_attr("math_res_if"))
         elif kind == "MAX_AS_CSV":
-            return max(constituents.get_liability_attr("asset_share_if_bd"), constituents.get_liability_attr("surr_val_if"))
+            return max(self._sum_liability_attr("asset_share_if_bd"), self._sum_liability_attr("surr_val_if"))
         else:
             raise ValueError(f"'{self.fund_id}': invalid {kind=}.")
 
     def rebalance(self, profile_assets_df_dict: dict, econ_master: EconMaster, asset_mix_df: pd.DataFrame):
         fund_id = self.fund_id
         period = self.period
-        constituents = self.constituents
-        self.other_rec.record_unalloc_cash(self.constituents.unallocated_cash.balance, "bd")
+        self.other_rec.record_unalloc_cash(self.unalloc_cash, "bd")
 
         if self._is_rebalance:
             total_size = self.total_size
@@ -124,7 +127,7 @@ class Fund:
             self.asset_rec.record_before_rebalance(total_size=total_size)
             target_amounts = self._decide_allocations(asset_mix_df=asset_mix_df)
             keys = list(self.allocation_group_strategies.keys())
-            existing_assets_by_group = self.make_assets_by_group(assets=constituents.assets, group_keys=keys,
+            existing_assets_by_group = self.make_assets_by_group(assets=self.assets, group_keys=keys,
                                                                  group_by="allocation_group")
             profile_assets = AssetMaster.profile_from_df(profile_assets_df_dict, model_engine=self.model_engine,
                                                          econ_master=econ_master, fund_id=fund_id).all
@@ -137,23 +140,22 @@ class Fund:
                                           existing_assets=existing_assets_by_group.get(key, None),
                                           profile_assets=profile_assets_by_group.get(key, None))
                 if bucket.new_assets:
-                    constituents.assets.extend(bucket.new_assets)
+                    self.assets.extend(bucket.new_assets)
                 proceeds += bucket.proceeds
-            constituents.adjust_unallocated_cash_balance(proceeds)
+            self.unalloc_cash += proceeds
             self.asset_rec.record_after_rebalance()
 
         else:
             cash = self._get_primary_cash_asset()
             if cash is not None:
-                amount = self.constituents.unallocated_cash.balance
-                cash.adjust_nominal(amount)
-                self.constituents.adjust_unallocated_cash_balance(-amount)
+                cash.adjust_nominal(self.unalloc_cash)
+                self.unalloc_cash = 0.0
 
-        self.other_rec.record_unalloc_cash(self.constituents.unallocated_cash.balance, "ad")
+        self.other_rec.record_unalloc_cash(self.unalloc_cash, "ad")
         self.asset_rec.record_after_dealing()
 
         inv_ret_ad = self.asset_rec.report_ad(kind="rate_of_return", basis="FAV")
-        for obj in constituents.liabilities:
+        for obj in self.liabilities:
             if hasattr(obj, "finalize_period"):
                 obj.finalize_period(obj, inv_ret_ad=inv_ret_ad)
         self.liability_rec.record_after_dealing()
@@ -164,7 +166,7 @@ class Fund:
         group_strategies = self.allocation_group_strategies
         weight_triplet_dict = self._build_weight_triplet_from_df(asset_mix_df)
         existing_assets_by_group: dict[str, list[BaseAsset]] = self.make_assets_by_group(
-            assets=self.constituents.assets, group_by="allocation_group",
+            assets=self.assets, group_by="allocation_group",
             group_keys=list(self.allocation_group_strategies.keys()))
         residual_amount: float = total_size
         residual_key: str | None = None
@@ -248,10 +250,10 @@ class Fund:
         Args:
             when (Literal["bd", "ad", "eop"]): Before dealing, after dealing, or end of period.
         """
-        self.other_rec.record_unalloc_cash(self.constituents.unallocated_cash_balance, when)
+        self.other_rec.record_unalloc_cash(self.unalloc_cash, when)
 
     def asset_roll_forward(self, econ_master: EconMaster, is_update_bond_mv_price: bool = True) -> None:
-        for obj in self.constituents.assets:
+        for obj in self.assets:
             if isinstance(obj, Cash):
                 if obj.nominal >= 0:
                     ret_id = getattr(obj, "positive_cash_balance_ret_id")
@@ -268,26 +270,25 @@ class Fund:
             else:
                 obj.roll_forward()
         self.asset_rec.record_before_dealing()
-        self.constituents.adjust_unallocated_cash_balance(self.asset_rec.total_cash_flow)
+        self.unalloc_cash += self.asset_rec.total_cash_flow
 
     def asset_control(self):
-        for obj in self.constituents.assets:
+        for obj in self.assets:
             obj.validate()
 
     def liability_roll_forward(self) -> None:
         inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", basis="FAV")
         as_cf_ret = 0  # specify the rate
-        for obj in self.constituents.liabilities:
+        for obj in self.liabilities:
             obj.roll_forward(inv_ret_bd=inv_ret_bd, as_cf_ret=as_cf_ret)
         self.liability_rec.record_before_dealing()
-        self.constituents.adjust_unallocated_cash_balance(self.liability_rec.total_cash_flow)
+        self.unalloc_cash += self.liability_rec.total_cash_flow
 
     def transfer_out_unallocated_cash(self, to_fund: Self | None = None) -> None:
-        amount = self.constituents.unallocated_cash_balance
-        self.constituents.adjust_unallocated_cash_balance(-amount)
+        amount, self.unalloc_cash = self.unalloc_cash, 0.0
         self.other_rec.record_other_cash_flow("proceeds_transfer", -amount)
         if to_fund is not None:
-            to_fund.constituents.adjust_unallocated_cash_balance(amount)
+            to_fund.unalloc_cash += amount
             to_fund.other_rec.record_other_cash_flow("proceeds_transfer", amount)
 
     @property

@@ -1,7 +1,6 @@
 from vates.alm import assets
 from vates.alm import econs
 from vates.alm import liabs
-from vates.alm import funds
 # assets
 from vates.alm.assets import (
     create_asset,
@@ -9,7 +8,10 @@ from vates.alm.assets import (
     Cash,
     Bond,
     Equity,
-    EquityOption
+    EquityOption,
+    builders,
+    rebalance_assets,
+    RebalancedBucket,
 )
 # econs
 from vates.alm.econs import (
@@ -25,18 +27,11 @@ from vates.alm.liabs import (
     BaseLiability,
     ExternalLiability,
 )
-# funds
-from vates.alm.funds import (
-    FundConstituents,
-    rebalance_assets,
-    RebalancedBucket,
-)
 
 __all__ = [
     'assets',
     'econs',
     'liabs',
-    'funds',
     # assets
     'create_asset',
     'BaseAsset',
@@ -44,6 +39,9 @@ __all__ = [
     'Bond',
     'Equity',
     'EquityOption',
+    'builders',
+    'rebalance_assets',
+    'RebalancedBucket',
     # econs
     'Currency',
     'DefaultRisk',
@@ -54,8 +52,4 @@ __all__ = [
     # liabs
     'BaseLiability',
     'ExternalLiability',
-    # funds
-    'FundConstituents',
-    'rebalance_assets',
-    'RebalancedBucket',
 ]

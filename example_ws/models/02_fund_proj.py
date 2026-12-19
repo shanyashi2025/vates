@@ -72,7 +72,7 @@ def fund_model(start_year: int, start_month: int, end_year: int, scenario: str, 
                 p.year * 100 + p.month) in aging_assets_output_config_df.index:
             all_assets = []
             for fund in fund_master.funds:
-                all_assets.extend(fund.constituents.assets)
+                all_assets.extend(fund.assets)
             output_aging_assets(
                 assets=all_assets,
                 config_df=aging_assets_output_config_df,

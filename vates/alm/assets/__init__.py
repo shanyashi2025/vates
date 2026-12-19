@@ -5,6 +5,7 @@ from vates.alm.assets.equity import Equity
 from vates.alm.assets.bond import Bond
 from vates.alm.assets.equity_option import EquityOption
 from vates.alm.assets import builders
+from vates.alm.assets.rebalance_assets import rebalance_assets, RebalancedBucket
 
 __all__ = [
     'BaseAsset',
@@ -13,5 +14,7 @@ __all__ = [
     'Bond',
     'EquityOption',
     'create_asset',
+    'rebalance_assets',
+    'RebalancedBucket',
 
 ]

@@ -5,9 +5,9 @@ from typing import Literal
 from vates._core import ProjModelEngine, time_synchronized, TDimVariable, TDimArrayVariable, make_proj_variable
 from vates.global_conf import GLOBAL_CHECK_MODE, CheckMode
 from vates.utils import maybe_raise_on_compare
-from vates.alm.funds._object_list import ObjectList
-from vates.alm.assets.asset_base import BaseAsset
-from vates.alm.liabs.liability_base import BaseLiability
+from vates.alm import BaseAsset, BaseLiability
+
+from .utils import sum_attr, sum_attr_by_group
 
 _ON_MISSING_ATTR = "zerofill" if GLOBAL_CHECK_MODE == CheckMode.IGNORE else "raise"
 
@@ -46,7 +46,7 @@ class AssetRecorder:
         *,
         name: str,
         model_engine: ProjModelEngine | None = None,
-        assets: ObjectList[BaseAsset],
+        assets: list[BaseAsset],
         categories: list[str] | tuple[str, ...],
         category_attr_name: str,
         report_bases: list[str] | tuple[str, ...],
@@ -54,7 +54,7 @@ class AssetRecorder:
         allocation_group_keys: list[str] | tuple[str, ...],
         size_measure_name: str,
     ):
-        self._objs: ObjectList[BaseAsset] = assets
+        self._objs: list[BaseAsset] = assets
         self.categories: list[str] | tuple[str, ...] = categories
         self.category_attr_name: str = category_attr_name
         self.report_bases: list[str] | tuple[str, ...] = report_bases
@@ -214,13 +214,14 @@ class AssetRecorder:
 
         # Aggregate asset cash flow
         if require_cash_flow:
-            self.tot_cf = self._objs.sum_attr("cash_flow", on_missing_attr=_ON_MISSING_ATTR)
+            objs = self._objs
+            self.tot_cf = sum_attr(objs, attr_name="cash_flow", on_missing_attr=_ON_MISSING_ATTR)
             self.tdv_tot_cf[t] = self.tot_cf
-        if self.categories:
-            val_dict = self._objs.sum_attr("cash_flow", group_by=self.category_attr_name, group_keys=self.categories,
-                                           on_missing_attr=_ON_MISSING_ATTR)
-            self.cat_cf = np.array([val_dict.get(cat, 0.0) for cat in self.categories])
-            self.tdv_cat_cf[t] = self.cat_cf
+            if self.categories:
+                val_dict = sum_attr_by_group(objs, attr_name="cash_flow", group_by=self.category_attr_name,
+                                             group_keys=self.categories, on_missing_attr=_ON_MISSING_ATTR)
+                self.cat_cf = np.array([val_dict.get(cat, 0.0) for cat in self.categories])
+                self.tdv_cat_cf[t] = self.cat_cf
 
         # Aggregate asset value and asset cash flow
         self._sum_report_values("bd")
@@ -285,7 +286,8 @@ class AssetRecorder:
         t = self.time
 
         # 1. always calculate total asset market value
-        tot_mv = self._objs.sum_attr("market_value", on_missing_attr=_ON_MISSING_ATTR)
+        objs = self._objs
+        tot_mv = sum_attr(objs, attr_name="market_value", on_missing_attr=_ON_MISSING_ATTR)
         if when == "bd":
             self.tot_mv_bd, self.tdv_tot_mv_bd[t] = tot_mv, tot_mv
         elif when == "ad":
@@ -295,8 +297,8 @@ class AssetRecorder:
 
         # 2. category asset market value, shape = (categories, )
         if self.category_attr_name:
-            val_dict = self._objs.sum_attr("market_value", group_by=self.category_attr_name, group_keys=self.categories,
-                                           on_missing_attr=_ON_MISSING_ATTR)
+            val_dict = sum_attr_by_group(objs, attr_name="market_value", group_by=self.category_attr_name,
+                                         group_keys=self.categories, on_missing_attr=_ON_MISSING_ATTR)
             cat_mv = np.array([val_dict.get(cat, 0.0) for cat in self.categories])
             if when == "bd":
                 self.cat_mv_bd, self.tdv_cat_mv_bd[t] = cat_mv, cat_mv
@@ -307,7 +309,7 @@ class AssetRecorder:
 
         # 3. total asset reported values, shape = (bases, )
         if self.report_bases:
-            tot_rv = self._objs.sum_attr(self.report_bases, on_missing_attr=_ON_MISSING_ATTR)
+            tot_rv = sum_attr(objs, attr_name=self.report_bases, on_missing_attr=_ON_MISSING_ATTR)
             if when == "bd":
                 self.tot_rv_bd, self.tdv_tot_rv_bd[t] = tot_rv, tot_rv
             elif when == "ad":
@@ -317,8 +319,8 @@ class AssetRecorder:
 
         # 4. category asset reported values, shape = (categories, bases)
         if self.report_bases and self.categories:
-            val_dict = self._objs.sum_attr(self.report_bases, group_by=self.category_attr_name, group_keys=self.categories,
-                                           on_missing_attr=_ON_MISSING_ATTR)
+            val_dict = sum_attr_by_group(objs, attr_name=self.report_bases, group_by=self.category_attr_name,
+                                         group_keys=self.categories, on_missing_attr=_ON_MISSING_ATTR)
             cat_rv = np.array([val_dict.get(cat, np.zeros(len(self.report_bases))) for cat in self.categories])
             if when == "bd":
                 self.cat_rv_bd, self.tdv_cat_rv_bd[t] = cat_rv, cat_rv
@@ -397,11 +399,11 @@ class LiabilityRecorder:
         *,
         name: str,
         model_engine: ProjModelEngine | None = None,
-        liabilities: ObjectList[BaseLiability],
+        liabilities: list[BaseLiability],
         output_attrs_bd: list[str] | tuple[str, ...],
         output_attrs_ad: list[str] | tuple[str, ...],
     ):
-        self._objs: ObjectList[BaseLiability] = liabilities
+        self._objs: list[BaseLiability] = liabilities
         self.output_attrs_bd: list[str] | tuple[str, ...] = output_attrs_bd
         self.output_attrs_ad: list[str] | tuple[str, ...] = output_attrs_ad
         self.tot_cf: float = float("nan")
@@ -451,8 +453,9 @@ class LiabilityRecorder:
             raise ValueError(f"Unexpected when: {when}, expecting ('bd', 'ad').")
 
         t = self.time
+        objs = self._objs
         for attr_name, tdv in pairs:
-            tdv[t] = self._objs.sum_attr(attr_name, on_missing_attr="zerofill")
+            tdv[t] = sum(getattr(obj, attr_name, 0) for obj in objs)
 
     def _on_time_change(self) -> None:
         pass
