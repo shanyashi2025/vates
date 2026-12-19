@@ -55,7 +55,7 @@ class EquityOption(BaseAsset):
     """
     __slots__ = ('_qty', '_call_put', '_exercise_date', '_exercise_ym', '_price', '_stock_price', '_strike_price',
                  '_equity_index', '_index_return_kind', '_rf_curve', '_cash_flow', '_payoff', '_purchase_amount',
-                 '_sale_proceeds', 'volatility', 'q', '_trajectory',)
+                 '_sale_proceeds', 'volatility', 'q', '_trajectory', '_logger',)
 
     def __init__(
         self,
@@ -122,7 +122,7 @@ class EquityOption(BaseAsset):
         self._payoff: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
-
+        self._logger = model_engine.logger if model_engine else None
         if volatility is None or math.isnan(volatility):
             volatility = BlackScholesCalculator.implied_volatility(
                 call_put=call_put, price=price, s=stock_price, k=strike_price, r=self._r, q=q, tau=self.os_term_m / 12)
@@ -130,7 +130,8 @@ class EquityOption(BaseAsset):
             calc_price = BlackScholesCalculator.price(
                 call_put=call_put, s=stock_price, k=strike_price, r=self._r, q=q, sigma=volatility, tau=self.os_term_m / 12)
             if not math.isclose(self._price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
-                check_mode.emit(f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}.")
+                check_mode.emit(f"Equity option {self.asset_id} price {price:.4f} != calculated {calc_price:.4f}.",
+                                logger=self._logger)
         self.volatility: float = volatility
         self.q: float = q
 
@@ -251,7 +252,8 @@ class EquityOption(BaseAsset):
         Raises:
             NotImplementedError: Always.
         """
-        check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
+        check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError,
+                        logger=self._logger)
 
     @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
@@ -268,10 +270,10 @@ class EquityOption(BaseAsset):
         if not self.is_alive("eop") or math.isclose(proportion, 0):
             return
         if proportion < 0:
-            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.", logger=self._logger)
             return
         if proportion > 1:
-            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.", logger=self._logger)
             return
         qty = self._qty * proportion
         self._qty -= qty
@@ -293,7 +295,7 @@ class EquityOption(BaseAsset):
         if not self.is_alive("eop") or math.isclose(scale, 0):
             return None
         if scale < 0:
-            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.", logger=self._logger)
             return None
         self._qty *= scale
         self._purchase_amount = self._price * self._qty
@@ -360,4 +362,4 @@ class EquityOption(BaseAsset):
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
                 f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)

@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Self, get_type_hints, overload, Concatenate, ParamSpec
 
-from vates._core._helper import get_environ, search_file_in_dirs, LogListHandler, make_logger
+from vates._core._helper import get_environ, search_file_in_dirs, ListHandler, make_logger
 from vates._core._proj_result_reader import proj_result
 from vates._core._proj_variables import BaseProjVariable, ProjVariableManager
 from vates._core._run_configuration import RunConfiguration
@@ -52,7 +52,7 @@ class ProjModelEngine:
         self._result_files: set = set()
         logger, handler = make_logger(self._slug)
         self._logger: logging.Logger = logger
-        self._handler: LogListHandler = handler
+        self._handler: ListHandler = handler
         self._runlog: dict = {}
 
         self._initialized: bool = True
@@ -536,3 +536,8 @@ class ProjModelEngine:
             if not hasattr(self, name) and hasattr(self, "_logger"):
                 self._logger.debug(f"Add member: '{name}' {type(value)}")
         super().__setattr__(name, value)
+
+    @property
+    def logger(self) -> logging.Logger:
+        """The logger used by this model engine."""
+        return self._logger

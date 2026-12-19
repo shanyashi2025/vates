@@ -70,7 +70,8 @@ class Bond(BaseAsset):
     """
     __slots__ = ('_qty', '_params', '_market_price', '_amortized_price', '_yield_curve', 'extra_spread', '_aci',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest',
-                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer', '_trajectory')
+                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer', '_trajectory',
+                 '_logger',)
 
     
     def __init__(
@@ -141,7 +142,7 @@ class Bond(BaseAsset):
         self._interest: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
-
+        self._logger = model_engine.logger if model_engine else None
         # Compose with specialized components
         self._cash_flow_gen = BondCashFlowGenerator(bond_params=self._params, bond_cash_flow=bond_cash_flow)
         self._amortizer = BondAmortizer(cash_flow_generator=self._cash_flow_gen)
@@ -156,7 +157,7 @@ class Bond(BaseAsset):
                                                       discount_rate_kind="spot")
             if not math.isclose(self._market_price, calc_price, rel_tol=1e-6, abs_tol=1e-8):
                 check_mode.emit(f"Bond {asset_id}: market_price {self._market_price:.4f} != calculated {calc_price:.4f}"
-                                f" (extra_spread={extra_spread:.6f}).")
+                                f" (extra_spread={extra_spread:.6f}).", logger=self._logger)
         self.extra_spread: float = extra_spread
         self._aci: float = self._cash_flow_gen.get_accrued_interest(self.period)
 
@@ -355,7 +356,7 @@ class Bond(BaseAsset):
                 ead = coupon + principal
             else:
                 check_mode.emit(f"{self._asset_id}: unknown EAD kind '{ead_kind}', expected "
-                                f"('amortized_cost', 'cash_flow').")
+                                f"('amortized_cost', 'cash_flow').", logger=self._logger)
                 ead = 0
 
         self._coupon = (1 - cpd) * coupon * qty_st
@@ -446,7 +447,8 @@ class Bond(BaseAsset):
         Raises:
             NotImplementedError: Always.
         """
-        check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError)
+        check_mode.emit(f"{self._asset_id}: can not buy proportion.", errortype=NotImplementedError,
+                        logger=self._logger)
 
     @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
@@ -463,10 +465,10 @@ class Bond(BaseAsset):
         if not self.is_alive("eop") or math.isclose(proportion, 0):
             return
         if proportion < 0:
-            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.", logger=self._logger)
             return
         if proportion > 1:
-            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.", logger=self._logger)
             return
         qty = self._qty * proportion
         self._qty -= qty
@@ -493,11 +495,11 @@ class Bond(BaseAsset):
         if not self.is_alive("eop") or math.isclose(scale, 0):
             return None
         if scale < 0:
-            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.", logger=self._logger)
             return None
         if not math.isclose(self._amortized_price, self._market_price, rel_tol=1e-6, abs_tol=1e-8):
             check_mode.emit(f"'{self._asset_id}': can not buy profile, market price {self._market_price:.4f}"
-                            f" != amortized price {self._amortized_price:.4f}.")
+                            f" != amortized price {self._amortized_price:.4f}.", logger=self._logger)
             return None
         self._qty *= scale
         self._purchase_amount = self._market_price * self._qty
@@ -533,21 +535,22 @@ class Bond(BaseAsset):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: 'cash_flow == coupon + sale_proceeds + recovery'; "
                 f"cash_flow={self.cash_flow:.4f}, coupon={self.coupon:.4f}, principal={self.principal:.4f}, "
-                f"recovery={self.recovery:.4f}")
+                f"recovery={self.recovery:.4f}", logger=self._logger)
         if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
                             rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
                 f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)
         if not math.isclose(self.market_value_bd - self.market_value, self.market_price * (self.qty_bd - self.qty),
                             rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'market_value_bd - market_value == market_price * (qty_bd - qty)'; "
                 f"market_value_bd={self.market_value_bd:.4f}, market_value={self.market_value:.4f}, "
-                f"market_price={self.market_price:.4f}, qty_bd={self.qty_bd:.4f}, qty={self.qty:.4f}")
+                f"market_price={self.market_price:.4f}, qty_bd={self.qty_bd:.4f}, qty={self.qty:.4f}",
+                logger=self._logger)
         if not math.isclose(self.amortized_cost_bd - self.amortized_cost_prev,
                             self.interest - self.cash_flow - self.credit_loss,
                             rel_tol=rel_tol, abs_tol=abs_tol):
@@ -555,12 +558,14 @@ class Bond(BaseAsset):
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'amortized_cost_bd - amortized_cost_prev == interest - cash_flow - credit_loss'; "
                 f"amortized_cost_bd={self.amortized_cost_bd:.4f}, amortized_cost_prev={self.amortized_cost_prev:.4f}, "
-                f"interest={self.interest:.4f}, cash_flow={self.cash_flow:.4f}, credit_loss={self.credit_loss:.4f}")
+                f"interest={self.interest:.4f}, cash_flow={self.cash_flow:.4f}, credit_loss={self.credit_loss:.4f}",
+                logger=self._logger)
         if math.isclose(self.purchase_amount, 0) and math.isclose(self.sale_proceeds, 0):
             if not math.isclose(self.amortized_cost_bd, self.amortized_cost, rel_tol=rel_tol, abs_tol=abs_tol):
                 mode.emit(
                     f"time {self.time} - {self._asset_id} - FAILED: 'amortized_cost == amortized_cost'; "
-                    f"amortized_cost_bd={self.amortized_cost_bd:.4f}, amortized_cost={self.amortized_cost:.4f}")
+                    f"amortized_cost_bd={self.amortized_cost_bd:.4f}, amortized_cost={self.amortized_cost:.4f}",
+                    logger=self._logger)
         elif math.isclose(self.sale_proceeds, 0):
             if not math.isclose(self.amortized_cost_bd + self.purchase_amount, self.amortized_cost,
                                 rel_tol=rel_tol, abs_tol=abs_tol):
@@ -568,7 +573,7 @@ class Bond(BaseAsset):
                     f"time {self.time} - {self._asset_id} - FAILED: "
                     f"'amortized_cost_bd + purchase_amount == amortized_cost'; "
                     f"amortized_cost_bd={self.amortized_cost_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                    f"amortized_cost={self.amortized_cost:.4f}")
+                    f"amortized_cost={self.amortized_cost:.4f}", logger=self._logger)
         elif math.isclose(self.purchase_amount, 0):
             if not math.isclose(self.amortized_cost_bd * self.market_value / self.market_value_bd, self.amortized_cost,
                                 rel_tol=rel_tol, abs_tol=abs_tol):
@@ -576,4 +581,5 @@ class Bond(BaseAsset):
                     f"time {self.time} - {self._asset_id} - FAILED: "
                     f"'amortized_cost_bd * market_value / market_value_bd == amortized_cost'; "
                     f"amortized_cost_bd={self.amortized_cost_bd:.4f}, market_value={self.market_value:.4f}, "
-                    f"market_value_bd={self.market_value_bd}, amortized_cost={self.amortized_cost:.4f}")
+                    f"market_value_bd={self.market_value_bd}, amortized_cost={self.amortized_cost:.4f}",
+                    logger=self._logger)

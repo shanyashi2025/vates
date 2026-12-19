@@ -42,7 +42,7 @@ class Equity(BaseAsset):
 
     """
     __slots__ = ('_equity_index', '_market_value', '_historical_cost', '_cash_flow', '_dividend',
-                 '_purchase_amount', '_sale_proceeds', '_trajectory',)
+                 '_purchase_amount', '_sale_proceeds', '_trajectory', '_logger',)
 
     def __init__(
         self,
@@ -82,7 +82,7 @@ class Equity(BaseAsset):
         self._cash_flow: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
-
+        self._logger = model_engine.logger if model_engine else None
         self._trajectory: EquityTrajectory = EquityTrajectory(
             model_engine=model_engine, owner=asset_id, tag=output_variable_tag, names=output_variable_name_overrides)
 
@@ -130,7 +130,8 @@ class Equity(BaseAsset):
         if math.isclose(proportion, 0):
             return
         if proportion < 0:
-            check_mode.emit(f"'{self._asset_id}': can not buy negative proportion: {proportion:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative proportion: {proportion:.4f}.",
+                            logger=self._logger)
             return
         amount = self._market_value * proportion
         self._purchase_amount += amount
@@ -154,10 +155,10 @@ class Equity(BaseAsset):
         if math.isclose(proportion, 0):
             return
         if proportion < 0:
-            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell negative proportion {proportion=:.4f}.", logger=self._logger)
             return
         if proportion > 1:
-            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.")
+            check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.", logger=self._logger)
             return
         amount = self._market_value * proportion
         self._sale_proceeds += amount
@@ -188,11 +189,11 @@ class Equity(BaseAsset):
         if math.isclose(scale, 0):
             return None
         if scale < 0:
-            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.")
+            check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.", logger=self._logger)
             return None
         if not math.isclose(self._market_value, self._historical_cost, rel_tol=1e-6, abs_tol=1e-8):
             check_mode.emit(f"'{self._asset_id}': can not buy profile, market value {self._market_value:.4f}"
-                            f" != historical cost {self._historical_cost:.4f}.")
+                            f" != historical cost {self._historical_cost:.4f}.", logger=self._logger)
             return None
         amount = self._nonzero(self._market_value * scale)
         self._market_value = amount
@@ -260,23 +261,25 @@ class Equity(BaseAsset):
         if not math.isclose(self.cash_flow, self.dividend, rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: 'cash_flow == dividend'; "
-                f"cash_flow={self.cash_flow:.4f}, dividend={self.dividend:.4f}")
+                f"cash_flow={self.cash_flow:.4f}, dividend={self.dividend:.4f}", logger=self._logger)
         if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
                             rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
                 f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)
         if not math.isclose(self.historical_cost_bd, self.historical_cost_prev, rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: 'historical_cost_bd == historical_cost_prev'; "
-                f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost_prev={self.historical_cost_prev:.4f}")
+                f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost_prev={self.historical_cost_prev:.4f}",
+                logger=self._logger)
         if math.isclose(self.purchase_amount, 0) and math.isclose(self.sale_proceeds, 0):
             if not math.isclose(self.historical_cost_bd, self.historical_cost, rel_tol=rel_tol, abs_tol=abs_tol):
                 mode.emit(
                     f"time {self.time} - {self._asset_id} - FAILED: 'historical_cost == historical_cost'; "
-                    f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost={self.historical_cost:.4f}")
+                    f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost={self.historical_cost:.4f}",
+                    logger=self._logger)
         elif math.isclose(self.sale_proceeds, 0):
             if not math.isclose(self.historical_cost_bd + self.purchase_amount, self.historical_cost,
                                 rel_tol=rel_tol, abs_tol=abs_tol):
@@ -284,7 +287,7 @@ class Equity(BaseAsset):
                     f"time {self.time} - {self._asset_id} - FAILED: "
                     f"'historical_cost_bd + purchase_amount == historical_cost'; "
                     f"historical_cost_bd={self.historical_cost_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                    f"historical_cost={self.historical_cost:.4f}")
+                    f"historical_cost={self.historical_cost:.4f}", logger=self._logger)
         elif math.isclose(self.purchase_amount, 0):
             if not math.isclose(self.historical_cost_bd * self.market_value / self.market_value_bd, self.historical_cost,
                                 rel_tol=rel_tol, abs_tol=abs_tol):
@@ -292,4 +295,5 @@ class Equity(BaseAsset):
                     f"time {self.time} - {self._asset_id} - FAILED: "
                     f"'historical_cost_bd * market_value / market_value_bd == historical_cost'; "
                     f"historical_cost_bd={self.historical_cost_bd:.4f}, market_value={self.market_value:.4f}, "
-                    f"market_value_bd={self.market_value_bd}, historical_cost={self.historical_cost:.4f}")
+                    f"market_value_bd={self.market_value_bd}, historical_cost={self.historical_cost:.4f}",
+                    logger=self._logger)

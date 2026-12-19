@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from vates import ProjModelEngine, ScalarVariable, TDimVariable, proj_result
+from vates.global_conf import CheckMode
 
 
 def _noop_projection(model: ProjModelEngine):
@@ -43,6 +44,36 @@ class TestWriteToggles:
         assert runlog["model"]["slug"] == "m"
         assert runlog["execution"]["success"] is True
         assert "configuration" in runlog
+
+    def test_logger_messages_written_to_runlog_json(self, tmp_path):
+        m = ProjModelEngine(slug="logger_messages")
+        m.configure_run(start_year=2026, end_year=2027, workspace_directory=str(tmp_path),
+                        results_directory="res")
+
+        def proj(model: ProjModelEngine):
+            model.logger.warning("test logger message")
+
+        m.bind_projection(proj)
+        m.run()
+
+        runlog_path = tmp_path / "res" / "logger_messages.runlog.json"
+        messages = json.loads(runlog_path.read_text(encoding="utf-8"))["messages"]
+        assert any("test logger message" in message for message in messages)
+
+    def test_check_mode_logger_messages_written_to_runlog_json(self, tmp_path):
+        m = ProjModelEngine(slug="check_mode_logger")
+        m.configure_run(start_year=2026, end_year=2027, workspace_directory=str(tmp_path),
+                        results_directory="res")
+
+        def proj(model: ProjModelEngine):
+            CheckMode.WARN.emit("test check mode message", logger=model.logger)
+
+        m.bind_projection(proj)
+        m.run()
+
+        runlog_path = tmp_path / "res" / "check_mode_logger.runlog.json"
+        messages = json.loads(runlog_path.read_text(encoding="utf-8"))["messages"]
+        assert any("test check mode message" in message for message in messages)
 
 
 def _bind_write_project(make_configured, tmp_path, slug="m"):

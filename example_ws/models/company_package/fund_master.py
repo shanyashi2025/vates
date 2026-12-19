@@ -138,7 +138,8 @@ class Fund:
                 bucket = rebalance_assets(name=key, measure_name=self.asset_size_measure_name,
                                           target_amount=target_amounts[key],
                                           existing_assets=existing_assets_by_group.get(key, None),
-                                          profile_assets=profile_assets_by_group.get(key, None))
+                                          profile_assets=profile_assets_by_group.get(key, None),
+                                          logger=self.model_engine.logger)
                 if bucket.new_assets:
                     self.assets.extend(bucket.new_assets)
                 proceeds += bucket.proceeds

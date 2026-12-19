@@ -1,3 +1,4 @@
+import logging
 import math
 import warnings
 from collections.abc import Iterable
@@ -21,7 +22,7 @@ class _AllocationBucket:
         self.new_assets: list[BaseAsset] = list[BaseAsset]()
         self.proceeds: float = 0.0
 
-    def apply_target(self, abs_tol: float, rel_tol: float) -> None:
+    def apply_target(self, abs_tol: float, rel_tol: float, logger: logging.Logger | None = None) -> None:
         target_amount = self.target_amount
         attr_name = self.measure_name
         current_amount = sum(getattr(obj, attr_name) for obj in self.existing_assets)
@@ -29,21 +30,22 @@ class _AllocationBucket:
             return
         gap = target_amount - current_amount
         zero_tol = 1e-8
+        warn = logger.warning if logger else warnings.warn
         if gap > 0:
             if not self.profile_assets:
                 if abs(current_amount) < zero_tol:
-                    warnings.warn(f"{self.name}: '{attr_name}' of existing assets is zero, cannot scale.")
+                    warn(f"{self.name}: '{attr_name}' of existing assets is zero, cannot scale.", stacklevel=3)
                     return
                 self._deal_existing(action="buy", proportion=gap / current_amount)
             else:
                 profile_amount = sum(getattr(obj, attr_name) for obj in self.profile_assets)
                 if abs(profile_amount) < zero_tol:
-                    warnings.warn(f"{self.name}: '{attr_name}' of profile assets is zero, cannot scale.")
+                    warn(f"{self.name}: '{attr_name}' of profile assets is zero, cannot scale.", stacklevel=3)
                     return
                 self._buy_profile(scale=gap / profile_amount)
         else:
             if abs(current_amount) < zero_tol:
-                warnings.warn(f"{self.name}: '{attr_name}' of existing assets is zero, cannot scale.")
+                warn(f"{self.name}: '{attr_name}' of existing assets is zero, cannot scale.", stacklevel=3)
                 return
             self._deal_existing(action="sell", proportion=-gap / current_amount)
 
@@ -88,6 +90,7 @@ def rebalance_assets(
     profile_assets: Iterable[BaseAsset] | None = None,
     abs_tol: float = 0.0001,
     rel_tol: float = 0.0001,
+    logger: logging.Logger | None = None,
 ) -> RebalancedBucket:
     """Rebalance assets to match the target allocation.
 
@@ -101,6 +104,7 @@ def rebalance_assets(
             purchased from this list, instead of scaling up any object in `existing_assets`.
         abs_tol (float): Absolute tolerance, defaults to 0.0001.
         rel_tol (float): Relative tolerance, defaults to 0.0001.
+        logger (logging.Logger | None): Logger to use, defaults to None.
 
     Returns:
         RebalancedBucket: RebalancedBucket object.
@@ -108,6 +112,6 @@ def rebalance_assets(
     """
     bucket = _AllocationBucket(name=name, measure_name=measure_name, target_amount=target_amount,
                                existing_assets=existing_assets or [], profile_assets=profile_assets or [])
-    bucket.apply_target(abs_tol=abs_tol, rel_tol=rel_tol)
+    bucket.apply_target(abs_tol=abs_tol, rel_tol=rel_tol, logger=logger)
     return RebalancedBucket(existing_assets=existing_assets, new_assets=bucket.new_assets, proceeds=bucket.proceeds,
                             is_target_met=bucket.is_target_met(abs_tol=abs_tol, rel_tol=rel_tol))

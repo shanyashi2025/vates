@@ -14,7 +14,7 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, Callable, Self, get_type_hints, Concatenate, ParamSpec
 
-from vates._core._helper import get_environ, LogListHandler, make_logger
+from vates._core._helper import get_environ, ListHandler, make_logger
 from vates._core.proj_model_engine import ProjModelEngine
 from vates._core._run_configuration import RunConfiguration
 
@@ -50,7 +50,7 @@ class StochExecutor:
         self._result_files: set = set()
         logger, handler = make_logger(self._slug)
         self._logger: logging.Logger = logger
-        self._handler: LogListHandler = handler
+        self._handler: ListHandler = handler
         self._sim_messages: list = []
         self._runlog: dict = {}
 
@@ -470,3 +470,8 @@ class StochExecutor:
             if not hasattr(self, name) and hasattr(self, "_logger"):
                 self._logger.debug(f"Add member: '{name}' {type(value)}")
         super().__setattr__(name, value)
+
+    @property
+    def logger(self) -> logging.Logger:
+        """The logger used by this stochastic executor."""
+        return self._logger

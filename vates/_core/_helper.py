@@ -27,7 +27,11 @@ def search_file_in_dirs(filename: str, dirs: list[Path] | tuple[Path, ...]) -> l
     return matches if matches else [None]
 
 
-class LogListHandler(logging.Handler):
+class _MakeLoggerStreamHandler(logging.StreamHandler):
+    pass
+
+
+class ListHandler(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__()
@@ -51,11 +55,17 @@ class LogListHandler(logging.Handler):
         return self._logs
 
 
-def make_logger(name: str, *, level=logging.INFO, handler_fmt=None) -> tuple[logging.Logger, LogListHandler]:
+def make_logger(name: str, *, level=logging.INFO) -> tuple[logging.Logger, ListHandler]:
     logger = logging.getLogger(name)
     logger.setLevel(level)
-    handler = LogListHandler()
-    handler_fmt = handler_fmt or "%(asctime)s - [%(name)s] - %(levelname)s - %(filename)s:%(lineno)d - %(message)s"
-    handler.setFormatter(logging.Formatter(handler_fmt))
-    logger.addHandler(handler)
-    return logger, handler
+    formatter = logging.Formatter(fmt="%(asctime)s %(levelname)s [%(filename)s:%(lineno)d] %(message)s",
+                                  datefmt="%Y-%m-%d %H:%M:%S")
+    if not any(isinstance(handler, _MakeLoggerStreamHandler) for handler in logger.handlers):
+        stream_handler = _MakeLoggerStreamHandler()
+        stream_handler.setFormatter(formatter)
+        logger.addHandler(stream_handler)
+    list_handler = ListHandler()
+    list_handler.setFormatter(formatter)
+    logger.addHandler(list_handler)
+    logger.propagate = False
+    return logger, list_handler

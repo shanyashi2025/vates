@@ -36,7 +36,7 @@ class Cash(BaseAsset):
         _nominal (float): Nominal value of the cash asset.
 
     """
-    __slots__ = ('_nominal', '_cash_flow', '_interest', '_purchase_amount', '_sale_proceeds', '_trajectory',)
+    __slots__ = ('_nominal', '_cash_flow', '_interest', '_purchase_amount', '_sale_proceeds', '_trajectory', '_logger',)
 
     def __init__(
         self,
@@ -70,7 +70,7 @@ class Cash(BaseAsset):
         self._interest: float = 0.0
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
-
+        self._logger = model_engine.logger if model_engine else None
         self._trajectory: CashTrajectory = CashTrajectory(model_engine=model_engine, owner=asset_id,
                                                           tag=output_variable_tag, names=output_variable_name_overrides)
         self._trajectory.market_value_ad[self.time] = self._nominal
@@ -161,7 +161,8 @@ class Cash(BaseAsset):
         Raises:
             NotImplementedError: Always.
         """
-        check_mode.emit("Not applicable for 'Cash' instance.", errortype=NotImplementedError)
+        check_mode.emit("Not applicable for 'Cash' instance.", errortype=NotImplementedError,
+                        logger=self._logger)
 
     @property
     def market_value(self) -> float:
@@ -215,11 +216,11 @@ class Cash(BaseAsset):
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'market_value_prev + interest - cash_flow == market_value_bd'; "
                 f"interest={self.interest:.4f}, cash_flow={self.cash_flow:.4f}, "
-                f"market_value_bd={self.market_value_bd:.4f}")
+                f"market_value_bd={self.market_value_bd:.4f}", logger=self._logger)
         if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
                             rel_tol=rel_tol, abs_tol=abs_tol):
             mode.emit(
                 f"time {self.time} - {self._asset_id} - FAILED: "
                 f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
                 f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}")
+                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)
