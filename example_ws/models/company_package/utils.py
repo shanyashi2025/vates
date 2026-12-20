@@ -94,13 +94,6 @@ def parse_int_list_from_str(str_in: str, /, *, separator: str = ',', joiner: str
     return int_lst
 
 
-def _require_attr(objs: Iterable, attr_name: str | list[str] | tuple[str, ...]) -> None:
-    attr_name = attr_name if isinstance(attr_name, list) else [attr_name]
-    for name in attr_name:
-        for obj in objs:
-            if not hasattr(obj, name):
-                raise AttributeError(f"'{type(obj).__name__}' has no attribute '{name}'.")
-
 @overload
 def sum_attr(objs: Iterable, *, attr_name: str, on_missing_attr: Literal["zerofill", "raise"] = "raise") -> float: ...
 
@@ -119,15 +112,13 @@ def sum_attr(objs: Iterable, *, attr_name: str | list[str] | tuple[str, ...],
              ) -> float | np.ndarray:
     if not isinstance(attr_name, (str, list, tuple)):
         raise TypeError(f"Invalid type of name {type(attr_name)}, expected 'str' or 'list[str]'.")
-    if on_missing_attr == "raise":
-        _require_attr(objs, attr_name)
     if isinstance(attr_name, str):
-        return sum(getattr(obj, attr_name, 0.0) for obj in objs)
+        return sum(obj.get_measure(attr_name, on_missing_attr=on_missing_attr) for obj in objs)
     else: # isinstance(attr_name, list)
         n_name: int = len(attr_name)
         total: list[float] = [0.0] * n_name
         for i in range(n_name):
-            total[i] = sum(getattr(obj, attr_name[i], 0.0) for obj in objs)
+            total[i] = sum(obj.get_measure(attr_name[i], on_missing_attr=on_missing_attr) for obj in objs)
         return np.array(total, dtype=float)
 
 
@@ -167,14 +158,11 @@ def sum_attr_by_group(objs: Iterable, *, attr_name: str | list[str] | tuple[str,
     else:
         raise TypeError(f"Invalid type of 'group_keys': {type(group_keys)}, expected 'str' or 'list[str]'.")
 
-    if on_missing_attr == "raise":
-        _require_attr(filtered, attr_name)
-
     if isinstance(attr_name, str):
         totals: defaultdict[str, float] = defaultdict(float)
         for obj in filtered:
             key = getattr(obj, group_by)
-            val = getattr(obj, attr_name, 0.0)
+            val = obj.get_measure(attr_name, on_missing_attr=on_missing_attr)
             totals[key] += val
         return dict(totals)  # dict[str, float]
     else:  # isinstance(attr_name, list)
@@ -183,6 +171,6 @@ def sum_attr_by_group(objs: Iterable, *, attr_name: str | list[str] | tuple[str,
         for obj in filtered:
             key = getattr(obj, group_by)
             for i, name in enumerate(attr_name):
-                val = getattr(obj, name, 0.0)
+                val = obj.get_measure(name, on_missing_attr=on_missing_attr)
                 totals[key][i] += val
         return dict(totals)  # dict[str, np.ndarray]

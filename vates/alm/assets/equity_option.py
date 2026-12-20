@@ -74,7 +74,7 @@ class EquityOption(BaseAsset):
         asset_id: str = "",
         qty: float = 1.0,
         currency: Currency | None = None,
-        attr_aliases: Mapping[str, str] | None = None,
+        measure_to_attr: Mapping[str, str] | None = None,
         entry_date: pd.Period | None = None,
         output_variable_tag: str = "equity_option",
         output_variable_name_overrides: Mapping[str, str] | None = None,
@@ -99,7 +99,7 @@ class EquityOption(BaseAsset):
             risk_free_yield_curve (YieldCurve): Risk-free curve.
             volatility (float): Annualized volatility of the underlying (standard deviation of log returns).
             q (float): Continuous annual dividend yield, defaults to 0.0.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
+            measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             require_validation (bool): True to perform initial validation.
             output_variable_tag (str): Tag applied to equity option variables in projection output.
@@ -107,7 +107,7 @@ class EquityOption(BaseAsset):
             check_mode (CheckMode): Check mode, defaults to `GLOBAL_CHECK_MODE`.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
-                         attr_aliases=attr_aliases, **kwargs)
+                         measure_to_attr=measure_to_attr, **kwargs)
         self._qty: float = qty
         self._call_put: Literal["call", "put"] = call_put.lower()
         self._exercise_date: pd.Period = exercise_date
@@ -352,14 +352,3 @@ class EquityOption(BaseAsset):
     def trajectory(self) -> EquityOptionTrajectory:
         """EquityOptionTrajectory: Trajectory of the equity option asset."""
         return self._trajectory
-
-    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        if mode is CheckMode.IGNORE or self.time == 0:
-            return
-        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
-                            rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: "
-                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
-                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)

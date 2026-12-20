@@ -6,7 +6,6 @@ from typing import Self, Literal
 
 from vates._core import ProjModelEngine, time_synchronized
 from vates.utils import TimeMarker
-from vates.global_conf import CheckMode, GLOBAL_CHECK_MODE
 from vates.alm.econs import Currency
 
 
@@ -19,15 +18,15 @@ class BaseAsset(ABC):
         _asset_id (str): Unique identifier for the asset.
         _entry_date (pd.Period): Purchase date.
         _currency (Currency): Currency of the asset.
-        _attr_aliases (Mapping[str, str]): Mapping of alias to named attribute, {"MV": "market_value"}
+        _measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute, {"MV": "market_value"}
     """
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
     _VALUE_ZERO_TOL = 1e-8
-    _default_attr_aliases: dict[str, str] = {}
+    _default_measure_to_attr: dict[str, str] = {}
 
     __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', '_asset_id',
-                 '_entry_date', '_currency', '_attr_aliases',)
+                 '_entry_date', '_currency', '_measure_to_attr',)
 
     def __init__(
         self,
@@ -36,7 +35,7 @@ class BaseAsset(ABC):
         asset_id: str,
         entry_date: pd.Period | None,
         currency: Currency | None,
-        attr_aliases: Mapping[str, str] | None,
+        measure_to_attr: Mapping[str, str] | None,
         **kwargs
     ):
         """
@@ -47,12 +46,12 @@ class BaseAsset(ABC):
             asset_id (str): Asset identifier.
             entry_date (pd.Period): Entry date; defaults to the period at initialization.
             currency (Currency): Asset currency.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute, {"MV": "market_value"}
+            measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute, {"MV": "market_value"}
         """
         self._asset_id: str = asset_id or str(uuid.uuid4())
         self._entry_date: pd.Period = entry_date or self.period
         self._currency: Currency | None = currency
-        self._attr_aliases: Mapping[str, str] = attr_aliases or self.__class__._default_attr_aliases
+        self._measure_to_attr: Mapping[str, str] = measure_to_attr or self.__class__._default_measure_to_attr
         self._time_marker: TimeMarker = TimeMarker()
         for key, val in kwargs.items():
             setattr(self, key, val)
@@ -169,21 +168,19 @@ class BaseAsset(ABC):
         """
         pass
 
-    def __getattr__(self, name):
-        try:
-            aliases = object.__getattribute__(self, "_attr_aliases")
-        except AttributeError:
-            raise AttributeError(name) from None
+    def get_measure(self, name: str, /, on_missing_attr: Literal["zerofill", "raise"] = "raise") -> float:
+        """
+        Return a measure value, resolving mapped names to asset attributes.
 
-        target = aliases.get(name)
+        Args:
+            name: Measure name or asset attribute.
+            on_missing_attr: Return 0.0 if the resolved attribute is missing, or raise.
 
-        if target is None or target == name:
-            raise AttributeError(name)
-
-        try:
-            return object.__getattribute__(self, target)
-        except AttributeError:
-            raise AttributeError(name) from None
+        Raises:
+            AttributeError: If the resolved attribute is missing and `on_missing_attr` is "raise".
+        """
+        attr_name = self._measure_to_attr.get(name, name)
+        return getattr(self, attr_name, 0.0) if on_missing_attr == "zerofill" else getattr(self, attr_name)
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self.asset_id}'"
@@ -192,6 +189,3 @@ class BaseAsset(ABC):
     def _nonzero(cls, val: float, zero_tol: float | None = None) -> float:
         zero_tol = cls._VALUE_ZERO_TOL if zero_tol is None else zero_tol
         return zero_tol if abs(val) < zero_tol else val
-
-    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        pass

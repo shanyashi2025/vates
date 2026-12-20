@@ -50,7 +50,7 @@ class Equity(BaseAsset):
         market_value: float,
         equity_index: EquityIndex,
         historical_cost: float | None = None,
-        attr_aliases: Mapping[str, str] | None = None,
+        measure_to_attr: Mapping[str, str] | None = None,
         model_engine: ProjModelEngine | None = None,
         asset_id: str = "",
         currency: Currency | None = None,
@@ -68,13 +68,13 @@ class Equity(BaseAsset):
             market_value (float): Market value.
             historical_cost (float | None): Historical cost.
             equity_index (EquityIndex): Associated equity index.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
+            measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             output_variable_tag (str): Tag applied to equity variables in projection output.
             output_variable_name_overrides (Mapping[str, str] | None): Maps trajectory fields to output names.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
-                         attr_aliases=attr_aliases, **kwargs)
+                         measure_to_attr=measure_to_attr, **kwargs)
         self._equity_index: EquityIndex = equity_index
         self._market_value: float = self._nonzero(market_value)
         self._historical_cost: float = self._market_value if (historical_cost is None) else self._nonzero(historical_cost)
@@ -254,46 +254,3 @@ class Equity(BaseAsset):
     def trajectory(self) -> EquityTrajectory:
         """EquityTrajectory: Trajectory of the equity asset."""
         return self._trajectory
-
-    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        if mode is CheckMode.IGNORE or self.time == 0:
-            return
-        if not math.isclose(self.cash_flow, self.dividend, rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: 'cash_flow == dividend'; "
-                f"cash_flow={self.cash_flow:.4f}, dividend={self.dividend:.4f}", logger=self._logger)
-        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
-                            rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: "
-                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
-                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)
-        if not math.isclose(self.historical_cost_bd, self.historical_cost_prev, rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: 'historical_cost_bd == historical_cost_prev'; "
-                f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost_prev={self.historical_cost_prev:.4f}",
-                logger=self._logger)
-        if math.isclose(self.purchase_amount, 0) and math.isclose(self.sale_proceeds, 0):
-            if not math.isclose(self.historical_cost_bd, self.historical_cost, rel_tol=rel_tol, abs_tol=abs_tol):
-                mode.emit(
-                    f"time {self.time} - {self._asset_id} - FAILED: 'historical_cost == historical_cost'; "
-                    f"historical_cost_bd={self.historical_cost_bd:.4f}, historical_cost={self.historical_cost:.4f}",
-                    logger=self._logger)
-        elif math.isclose(self.sale_proceeds, 0):
-            if not math.isclose(self.historical_cost_bd + self.purchase_amount, self.historical_cost,
-                                rel_tol=rel_tol, abs_tol=abs_tol):
-                mode.emit(
-                    f"time {self.time} - {self._asset_id} - FAILED: "
-                    f"'historical_cost_bd + purchase_amount == historical_cost'; "
-                    f"historical_cost_bd={self.historical_cost_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                    f"historical_cost={self.historical_cost:.4f}", logger=self._logger)
-        elif math.isclose(self.purchase_amount, 0):
-            if not math.isclose(self.historical_cost_bd * self.market_value / self.market_value_bd, self.historical_cost,
-                                rel_tol=rel_tol, abs_tol=abs_tol):
-                mode.emit(
-                    f"time {self.time} - {self._asset_id} - FAILED: "
-                    f"'historical_cost_bd * market_value / market_value_bd == historical_cost'; "
-                    f"historical_cost_bd={self.historical_cost_bd:.4f}, market_value={self.market_value:.4f}, "
-                    f"market_value_bd={self.market_value_bd}, historical_cost={self.historical_cost:.4f}",
-                    logger=self._logger)

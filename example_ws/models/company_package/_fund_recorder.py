@@ -351,7 +351,7 @@ class AssetRecorder:
         for key, assets in asset_by_group.items():
             group_idx: int | None = self.allocation_group_keys.index(key) if key in self.allocation_group_keys else None
             if group_idx is not None:
-                size = sum(getattr(obj, self.size_measure_name, 0.0) for obj in assets)
+                size = sum(obj.get_measure(self.size_measure_name, on_missing_attr="zerofill") for obj in assets)
                 self.tdv_size_bd[t][group_idx] = size
                 self.tdv_wgt_pc_bd[t][group_idx] = size / self.total_size * 100
 
@@ -361,7 +361,7 @@ class AssetRecorder:
         for key, assets in asset_by_group.items():
             group_idx: int | None = self.allocation_group_keys.index(key) if key in self.allocation_group_keys else None
             if group_idx is not None:
-                size = sum(getattr(obj, self.size_measure_name, 0.0) for obj in assets)
+                size = sum_attr(assets, attr_name=self.size_measure_name, on_missing_attr="zerofill")
                 self.tdv_size_ad[t][group_idx] = size
                 self.tdv_wgt_pc_ad[t][group_idx] = size / self.total_size * 100
 

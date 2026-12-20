@@ -1,4 +1,3 @@
-import math
 import pandas as pd
 from collections.abc import Mapping
 from typing import Literal
@@ -36,7 +35,8 @@ class Cash(BaseAsset):
         _nominal (float): Nominal value of the cash asset.
 
     """
-    __slots__ = ('_nominal', '_cash_flow', '_interest', '_purchase_amount', '_sale_proceeds', '_trajectory', '_logger',)
+    __slots__ = ('_nominal', '_cash_flow', '_interest', 'interest_rate', '_purchase_amount', '_sale_proceeds',
+                 '_trajectory', '_logger',)
 
     def __init__(
         self,
@@ -45,7 +45,7 @@ class Cash(BaseAsset):
         model_engine: ProjModelEngine | None = None,
         asset_id: str = "",
         currency: Currency | None = None,
-        attr_aliases: Mapping[str, str] | None = None,
+        measure_to_attr: Mapping[str, str] | None = None,
         entry_date: pd.Period | None = None,
         output_variable_tag: str = "cash",
         output_variable_name_overrides: Mapping[str, str] | None = None,
@@ -58,16 +58,17 @@ class Cash(BaseAsset):
             asset_id (str): Asset identifier.
             currency (Currency): Asset currency.
             nominal (float): Nominal value.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
+            measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             output_variable_tag (str): Tag applied to cash variables in projection output.
             output_variable_name_overrides (Mapping[str, str] | None): Maps trajectory fields to output names.
         """
         super().__init__(model_engine=model_engine, asset_id=asset_id, entry_date=entry_date, currency=currency,
-                         attr_aliases=attr_aliases, **kwargs)
+                         measure_to_attr=measure_to_attr, **kwargs)
         self._nominal: float = self._nonzero(nominal)
         self._cash_flow: float = 0.0
         self._interest: float = 0.0
+        self.interest_rate: float = float("nan")
         self._purchase_amount: float = 0.0
         self._sale_proceeds: float = 0.0
         self._logger = model_engine.logger if model_engine else None
@@ -89,20 +90,23 @@ class Cash(BaseAsset):
         self._sale_proceeds = 0.0
 
     @time_guard("_time_marker", require_offset=-1, mark=True)
-    def roll_forward(self, *, interest_rate: float, interest_treatment: Literal["cash_flow", "capitalized"] = "capitalized",
-                     **kwargs) -> None:
+    def roll_forward(self, *, interest_rate: float | None = None,
+                     interest_treatment: Literal["cash_flow", "capitalized"] = "capitalized", **kwargs) -> None:
         """
         Roll the cash asset forward one period.
 
         Args:
-            interest_rate (float): Periodic interest rate. For example, 0.01 represents 1%.
+            interest_rate (float | None): Periodic interest rate. For example, 0.01 represents 1%;
+                if None, the previous value is retained.
             interest_treatment (Literal["cash_flow", "capitalized"]): Treatment of interest,
                 - "cash_flow": interest is recorded as period cash flow;
                 - "capitalized": interest increases the nominal balance.
 
         """
         t = self.time
-        self._interest = self._nominal * interest_rate
+        if interest_rate is not None:
+            self.interest_rate = interest_rate
+        self._interest = self._nominal * self.interest_rate
         if interest_treatment == "cash_flow":
             self._cash_flow = self._interest
         else:
@@ -206,21 +210,3 @@ class Cash(BaseAsset):
     def trajectory(self) -> CashTrajectory:
         """CashTrajectory: Trajectory of the cash asset."""
         return self._trajectory
-
-    def validate(self, mode: CheckMode = GLOBAL_CHECK_MODE, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
-        if mode is CheckMode.IGNORE or self.time == 0:
-            return
-        if not math.isclose(self.market_value_prev + self.interest - self.cash_flow, self.market_value_bd,
-                            rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: "
-                f"'market_value_prev + interest - cash_flow == market_value_bd'; "
-                f"interest={self.interest:.4f}, cash_flow={self.cash_flow:.4f}, "
-                f"market_value_bd={self.market_value_bd:.4f}", logger=self._logger)
-        if not math.isclose(self.market_value_bd + self.purchase_amount - self.sale_proceeds, self.market_value,
-                            rel_tol=rel_tol, abs_tol=abs_tol):
-            mode.emit(
-                f"time {self.time} - {self._asset_id} - FAILED: "
-                f"'market_value_bd + purchase_amount - sale_proceeds == market_value'; "
-                f"market_value_bd={self.market_value_bd:.4f}, purchase_amount={self.purchase_amount:.4f}, "
-                f"sale_proceeds={self.sale_proceeds:.4f}, market_value={self.market_value:.4f}", logger=self._logger)

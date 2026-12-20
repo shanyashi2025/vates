@@ -33,7 +33,7 @@ class EquityOptionBuilder:
         index_return_kind: Literal["total", "price"],
         risk_free_yield_curve: YieldCurve,
         entry_date: pd.Period | None = None,
-        attr_aliases: Mapping[str, str] | None = None,
+        measure_to_attr: Mapping[str, str] | None = None,
         price: float | None = None,
         volatility: float| None = None,
         q: float = 0.0,
@@ -47,7 +47,7 @@ class EquityOptionBuilder:
         Args:
             model: Model object.
             asset_id (str): Asset identifier.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
+            measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute.
             currency (Currency): Asset currency.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
             call_put (Literal["call", "put"]): Call or put option.
@@ -65,7 +65,7 @@ class EquityOptionBuilder:
         """
         self.model_engine: ProjModelEngine = model_engine
         self.asset_id: str = asset_id
-        self.attr_aliases: Mapping[str, str] | None = attr_aliases
+        self.measure_to_attr: Mapping[str, str] | None = measure_to_attr
         self.currency: Currency = currency
         self.entry_date: pd.Period | None = entry_date
         self.call_put: Literal["call", "put"] = call_put
@@ -123,7 +123,7 @@ class EquityOptionBuilder:
         return EquityOption(
             model_engine=self.model_engine,
             asset_id=self.asset_id,
-            attr_aliases=self.attr_aliases,
+            measure_to_attr=self.measure_to_attr,
             currency=self.currency,
             entry_date=self.entry_date,
             call_put=self.call_put,

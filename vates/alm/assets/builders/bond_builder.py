@@ -38,7 +38,7 @@ class BondBuilder:
         yield_curve: YieldCurve,
         default_risk: DefaultRisk | None,
         entry_date: pd.Period | None = None,
-        attr_aliases: Mapping[str, str] | None = None,
+        measure_to_attr: Mapping[str, str] | None = None,
         bond_cash_flow: BondCashFlow | dict[str, np.ndarray] | None = None,
         coupon_rate: float| None = None,
         amortized_price: float| None = None,
@@ -55,7 +55,7 @@ class BondBuilder:
             model_engine: Model engine object.
             asset_id (str): Asset identifier.
             entry_date (pd.Period | None): Entry date; defaults to the period at initialization.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute.
+            measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute.
             currency (Currency): Currency.
             qty (float): Number of units.
             default_risk (DefaultRisk | DefaultRiskParams | None): Default risk.
@@ -76,7 +76,7 @@ class BondBuilder:
         """
         self.model_engine: ProjModelEngine = model_engine
         self.asset_id: str = asset_id
-        self.attr_aliases: Mapping[str, str] | None = attr_aliases
+        self.measure_to_attr: Mapping[str, str] | None = measure_to_attr
         self.currency: Currency = currency
         self.qty: float = qty
         self.issue_date: pd.Period = issue_date
@@ -268,7 +268,7 @@ class BondBuilder:
         return Bond(
             model_engine=self.model_engine,
             asset_id=self.asset_id,
-            attr_aliases=self.attr_aliases,
+            measure_to_attr=self.measure_to_attr,
             currency=self.currency,
             qty=self.qty,
             issue_date=self.issue_date,

@@ -1,7 +1,6 @@
 import pandas as pd
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
 
 from vates._core import ProjModelEngine, time_synchronized
 from vates.utils import TimeMarker
@@ -16,14 +15,12 @@ class BaseLiability(ABC):
         _liability_id (str): Liability identifier.
         _currency (Currency): Currency of the liability.
         _entry_date (pd.Period): Entry date of the liability.
-        _attr_aliases (Mapping[str, str]): Mapping of alias to named attribute, {"MATH_RES": "math_reserve"}
     """
     time: int           # for type hint only, will be injected by decorator `time_synchronized`
     period: pd.Period   # for type hint only, will be injected by decorator `time_synchronized`
-    _default_attr_aliases: dict[str, str] = {}
 
     __slots__ = ('__dict__', '__weakref__', 'time', 'period', '_time_marker', '_liability_id', '_currency',
-                 '_entry_date', '_attr_aliases',)
+                 '_entry_date', )
 
     def __init__(
         self,
@@ -32,7 +29,6 @@ class BaseLiability(ABC):
         liability_id: str,
         currency: Currency | None,
         entry_date: pd.Period | None,
-        attr_aliases: dict[str, str] | None,
         **kwargs
     ):
         """
@@ -43,12 +39,10 @@ class BaseLiability(ABC):
             liability_id (str): Liability identifier.
             currency (Currency): Currency of the liability.
             entry_date (pd.Period): Entry date of the liability; defaults to the period at initialization.
-            attr_aliases (Mapping[str, str]): Mapping of alias to named attribute, {"MATH_RES": "math_reserve"}
         """
         self._liability_id: str = liability_id or str(uuid.uuid4())
         self._currency: Currency | None = currency
         self._entry_date: pd.Period = entry_date or self.period
-        self._attr_aliases: Mapping[str, str] = attr_aliases or self.__class__._default_attr_aliases
         self._time_marker: TimeMarker = TimeMarker(initial_time=self.time or 0)
         for key, val in kwargs.items():
             setattr(self, key, val)
@@ -79,22 +73,6 @@ class BaseLiability(ABC):
         Abstract method to get the cash flow in period.
         """
         pass
-
-    def __getattr__(self, name):
-        try:
-            aliases = object.__getattribute__(self, "_attr_aliases")
-        except AttributeError:
-            raise AttributeError(name) from None
-
-        target = aliases.get(name)
-
-        if target is None or target == name:
-            raise AttributeError(name)
-
-        try:
-            return object.__getattribute__(self, target)
-        except AttributeError:
-            raise AttributeError(name) from None
 
     def __str__(self) -> str:
         return f"{type(self).__name__} - '{self._liability_id}'"

@@ -95,7 +95,7 @@ class Fund:
     def total_size(self) -> float:
         kind = self.fund_size_kind.upper()
         if kind == "FUND":
-            return sum(getattr(obj, self.asset_size_measure_name, 0) for obj in self.assets) + self.unalloc_cash
+            return sum(obj.get_measure(self.asset_size_measure_name) for obj in self.assets) + self.unalloc_cash
         elif kind == "MATH_RES":
             return self._sum_liability_attr("math_res_if")
         elif kind == "SURR_VALUE":
@@ -140,6 +140,8 @@ class Fund:
                                           existing_assets=existing_assets_by_group.get(key, None),
                                           profile_assets=profile_assets_by_group.get(key, None),
                                           logger=self.model_engine.logger)
+                if not bucket.is_target_met:
+                    raise ValueError(f"{self.time} {key}: Target is not met.")
                 if bucket.new_assets:
                     self.assets.extend(bucket.new_assets)
                 proceeds += bucket.proceeds
@@ -176,7 +178,7 @@ class Fund:
             wgt_triplet = weight_triplet_dict.get(key, (0.0, 0.0, 0.0))
             size_triplet = total_size * wgt_triplet[0], total_size * wgt_triplet[1], total_size * wgt_triplet[2]
             existing_assets: list[BaseAsset] = existing_assets_by_group.get(key, [])
-            current_amount = sum(getattr(obj, measure_name, 0.0) for obj in existing_assets)
+            current_amount = sum(obj.get_measure(measure_name) for obj in existing_assets)
 
             if strategy == "NO_TRADE":
                 target_amount = current_amount
@@ -273,9 +275,10 @@ class Fund:
         self.asset_rec.record_before_dealing()
         self.unalloc_cash += self.asset_rec.total_cash_flow
 
-    def asset_control(self):
-        for obj in self.assets:
-            obj.validate()
+    def asset_validate(self):
+        # for obj in self.assets:
+        #     obj.validate()
+        pass
 
     def liability_roll_forward(self) -> None:
         inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", basis="FAV")

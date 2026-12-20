@@ -27,7 +27,6 @@ class ExternalLiability(BaseLiability):
         liability_id: str = "",
         currency: Currency | None = None,
         entry_date: pd.Period | None = None,
-        attr_aliases: dict[str, str] | None = None,
         output_variable_tag: str = 'liability',
         output_variable_names: list[str] | tuple[str, ...] = (),
         **kwargs
@@ -40,12 +39,11 @@ class ExternalLiability(BaseLiability):
             fund_id (str): Fund identifier.
             currency (Currency): Currency of the liability.
             entry_date (pd.Period): Entry date of the liability; defaults to the period at initialization.
-            attr_aliases (dict[str, str]): Dict of alias to named attribute.
             output_variable_tag (str): Tag applied to variables in projection output.
             output_variable_names (list[str] | tuple[str, ...]): List or tuple of named attributes to output.
         """
         super().__init__(model_engine=model_engine, liability_id=liability_id, currency=currency,
-                         entry_date=entry_date, attr_aliases=attr_aliases, **kwargs)
+                         entry_date=entry_date, **kwargs)
         self._cash_flow: float = 0.0
         self._hooks: dict[_HookPoint, Callable[..., None]] = {}
 

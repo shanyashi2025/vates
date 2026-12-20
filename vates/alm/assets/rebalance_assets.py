@@ -25,7 +25,7 @@ class _AllocationBucket:
     def apply_target(self, abs_tol: float, rel_tol: float, logger: logging.Logger | None = None) -> None:
         target_amount = self.target_amount
         attr_name = self.measure_name
-        current_amount = sum(getattr(obj, attr_name) for obj in self.existing_assets)
+        current_amount = sum(obj.get_measure(attr_name) for obj in self.existing_assets)
         if math.isclose(current_amount, target_amount, abs_tol=abs_tol, rel_tol=rel_tol):
             return
         gap = target_amount - current_amount
@@ -38,7 +38,7 @@ class _AllocationBucket:
                     return
                 self._deal_existing(action="buy", proportion=gap / current_amount)
             else:
-                profile_amount = sum(getattr(obj, attr_name) for obj in self.profile_assets)
+                profile_amount = sum(obj.get_measure(attr_name) for obj in self.profile_assets)
                 if abs(profile_amount) < zero_tol:
                     warn(f"{self.name}: '{attr_name}' of profile assets is zero, cannot scale.", stacklevel=3)
                     return
@@ -50,14 +50,14 @@ class _AllocationBucket:
             self._deal_existing(action="sell", proportion=-gap / current_amount)
 
     def _deal_existing(self, action: Literal["buy", "sell"], proportion: float) -> None:
-        mv_bd = sum(getattr(obj, "market_value") for obj in self.existing_assets)
+        mv_bd = sum(obj.market_value for obj in self.existing_assets)
         if action == "buy":
             for obj in self.existing_assets:
                 obj.buy_proportion(proportion=proportion)
         else:
             for obj in self.existing_assets:
                 obj.sell_proportion(proportion=proportion)
-        mv_ad = sum(getattr(obj, "market_value") for obj in self.existing_assets)
+        mv_ad = sum(obj.market_value for obj in self.existing_assets)
         self.proceeds += mv_bd - mv_ad
 
     def _buy_profile(self, scale: float) -> None:
@@ -65,10 +65,10 @@ class _AllocationBucket:
             new_obj = obj.buy_profile(scale=scale)
             if new_obj is not None:  # if not alive, `None` will be return
                 self.new_assets.append(new_obj)  # append to list
-        self.proceeds -= sum(getattr(obj, "market_value") for obj in self.new_assets)
+        self.proceeds -= sum(obj.market_value for obj in self.new_assets)
 
     def is_target_met(self, abs_tol: float, rel_tol: float) -> bool:
-        current_amount = sum(getattr(obj, self.measure_name) for obj in chain(self.existing_assets, self.new_assets))
+        current_amount = sum(obj.get_measure(self.measure_name) for obj in chain(self.existing_assets, self.new_assets))
         target_amount = self.target_amount
         return math.isclose(current_amount, target_amount, rel_tol=rel_tol, abs_tol=abs_tol)
 
