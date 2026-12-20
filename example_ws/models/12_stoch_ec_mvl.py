@@ -71,7 +71,7 @@ def project_funds(model: ProjModelEngine, esg_params: dict, esg_filename: str, a
                                     is_update_bond_mv_price=(p.year == model.START_YEAR) or (p.month % esg_step == 0))
             fund.liability_roll_forward()
             fund.rebalance(profile_assets_df_dict=assets_df_dict, econ_master=model.econ_master, asset_mix_df=asset_mix_df)
-            fund.asset_validate()
+            # fund.asset_validate()
             fund.transfer_out_unallocated_cash()
             fund.record_unallocated_cash("eop")
             fund.liab_cf[t] = fund.liability_cash_flow

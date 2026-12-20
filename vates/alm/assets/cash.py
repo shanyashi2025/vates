@@ -10,9 +10,9 @@ from vates.alm.assets.asset_base import BaseAsset
 
 
 class CashTrajectory:
-    __slots__ = ('market_value_bd', 'market_value_ad', 'cash_flow', 'interest', 'purchase_amount', 'sale_proceeds',)
+    __slots__ = ('market_value_bd', 'market_value_ad', 'cash_flow', 'interest',)
     _FIELDS = frozenset({
-        'market_value_bd', 'market_value_ad', 'cash_flow', 'interest','purchase_amount', 'sale_proceeds',})
+        'market_value_bd', 'market_value_ad', 'cash_flow', 'interest',})
 
     def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
         names = dict(names or {})
@@ -21,10 +21,8 @@ class CashTrajectory:
             return make_proj_variable(resolved_names[field], model_engine=model_engine, owner=owner, tag=tag)
         self.market_value_bd: TDimVariable = _make("market_value_bd")
         self.market_value_ad: TDimVariable = _make("market_value_ad")
-        self.purchase_amount: TDimVariable = _make("purchase_amount")
         self.cash_flow: TDimVariable = _make("cash_flow")
         self.interest: TDimVariable = _make("interest")
-        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
 
 
 class Cash(BaseAsset):
@@ -35,8 +33,7 @@ class Cash(BaseAsset):
         _nominal (float): Nominal value of the cash asset.
 
     """
-    __slots__ = ('_nominal', '_cash_flow', '_interest', 'interest_rate', '_purchase_amount', '_sale_proceeds',
-                 '_trajectory', '_logger',)
+    __slots__ = ('_nominal', '_cash_flow', '_interest', 'interest_rate', '_trajectory', '_logger',)
 
     def __init__(
         self,
@@ -69,8 +66,6 @@ class Cash(BaseAsset):
         self._cash_flow: float = 0.0
         self._interest: float = 0.0
         self.interest_rate: float = float("nan")
-        self._purchase_amount: float = 0.0
-        self._sale_proceeds: float = 0.0
         self._logger = model_engine.logger if model_engine else None
         self._trajectory: CashTrajectory = CashTrajectory(model_engine=model_engine, owner=asset_id,
                                                           tag=output_variable_tag, names=output_variable_name_overrides)
@@ -86,8 +81,6 @@ class Cash(BaseAsset):
     def _on_time_change(self) -> None:
         self._cash_flow = 0.0
         self._interest = 0.0
-        self._purchase_amount = 0.0
-        self._sale_proceeds = 0.0
 
     @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, *, interest_rate: float | None = None,
@@ -128,12 +121,6 @@ class Cash(BaseAsset):
         self._nominal = self._nonzero(self._nominal + amount)
         traj = self._trajectory
         traj.market_value_ad[t] = self.market_value
-        if amount > 0.0:
-            self._purchase_amount += amount
-            traj.purchase_amount[t] = self._purchase_amount
-        else:
-            self._sale_proceeds -= amount
-            traj.sale_proceeds[t] = self._sale_proceeds
 
     @time_guard("_time_marker", require_offset=0)
     def buy_proportion(self, proportion: float) -> None:
@@ -195,16 +182,6 @@ class Cash(BaseAsset):
     def interest(self) -> float:
         """float: Current-period interest"""
         return self._interest
-
-    @property
-    def purchase_amount(self) -> float:
-        """float: Cash paid to increase the `Cash` asset during the period."""
-        return self._purchase_amount
-
-    @property
-    def sale_proceeds(self) -> float:
-        """float: Cash received from reducing the `Cash` asset during the period."""
-        return self._sale_proceeds
 
     @property
     def trajectory(self) -> CashTrajectory:

@@ -16,7 +16,7 @@ class BaseAsset(ABC):
 
     Attributes:
         _asset_id (str): Unique identifier for the asset.
-        _entry_date (pd.Period): Purchase date.
+        _entry_date (pd.Period): Entry date.
         _currency (Currency): Currency of the asset.
         _measure_to_attr (Mapping[str, str]): Mapping of measure to named attribute, {"MV": "market_value"}
     """
@@ -128,22 +128,6 @@ class BaseAsset(ABC):
     def cash_flow(self) -> float:
         """
         Abstract method to get the cash flow for the asset in period.
-        """
-        pass
-
-    @property
-    @abstractmethod
-    def sale_proceeds(self) -> float:
-        """
-        Abstract property for cash received from selling a proportion of the asset during the period.
-        """
-        pass
-
-    @property
-    @abstractmethod
-    def purchase_amount(self) -> float:
-        """
-        Abstract property for cash paid to purchase a proportion of the asset during the period.
         """
         pass
 

@@ -1,3 +1,4 @@
+import math
 import numpy as np
 import pandas as pd
 from enum import Enum, unique
@@ -597,3 +598,47 @@ class AssetMaster:
             ls.append(obj)
 
         return ls
+
+    @classmethod
+    def validate(cls, o: BaseAsset, /, rel_tol: float = 1e-6, abs_tol: float = 1e-8) -> None:
+        if o.time == 0:
+            return
+        if isinstance(o, Cash):
+            if not math.isclose(o.market_value_prev + o.interest - o.cash_flow, o.market_value_bd,
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                raise ValueError(
+                    f"time {o.time} - {o.asset_id} - FAILED: "
+                    f"'market_value_prev + interest - cash_flow == market_value_bd'; "
+                    f"interest={o.interest:.4f}, cash_flow={o.cash_flow:.4f}, "
+                    f"market_value_bd={o.market_value_bd:.4f}")
+        elif isinstance(o, Bond):
+            if not math.isclose(o.cash_flow, o.coupon + o.principal + o.recovery, rel_tol=rel_tol, abs_tol=abs_tol):
+                raise ValueError(
+                    f"time {o.time} - {o.asset_id} - FAILED: 'cash_flow == coupon + sale_proceeds + recovery'; "
+                    f"cash_flow={o.cash_flow:.4f}, coupon={o.coupon:.4f}, principal={o.principal:.4f}, "
+                    f"recovery={o.recovery:.4f}")
+            if not math.isclose(o.market_value_bd - o.market_value, o.market_price * (o.qty_bd - o.qty),
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                raise ValueError(
+                    f"time {o.time} - {o.asset_id} - FAILED: "
+                    f"'market_value_bd - market_value == market_price * (qty_bd - qty)'; "
+                    f"market_value_bd={o.market_value_bd:.4f}, market_value={o.market_value:.4f}, "
+                    f"market_price={o.market_price:.4f}, qty_bd={o.qty_bd:.4f}, qty={o.qty:.4f}")
+            if not math.isclose(o.amortized_cost_bd - o.amortized_cost_prev, o.interest - o.cash_flow - o.credit_loss,
+                                rel_tol=rel_tol, abs_tol=abs_tol):
+                raise ValueError(
+                    f"time {o.time} - {o.asset_id} - FAILED: "
+                    f"'amortized_cost_bd - amortized_cost_prev == interest - cash_flow - credit_loss'; "
+                    f"amortized_cost_bd={o.amortized_cost_bd:.4f}, amortized_cost_prev={o.amortized_cost_prev:.4f}, "
+                    f"interest={o.interest:.4f}, cash_flow={o.cash_flow:.4f}, credit_loss={o.credit_loss:.4f}")
+        elif isinstance(o, Equity):
+            if not math.isclose(o.cash_flow, o.dividend, rel_tol=rel_tol, abs_tol=abs_tol):
+                raise ValueError(
+                    f"time {o.time} - {o.asset_id} - FAILED: 'cash_flow == dividend'; "
+                    f"cash_flow={o.cash_flow:.4f}, dividend={o.dividend:.4f}")
+            if not math.isclose(o.historical_cost_bd, o.historical_cost_prev, rel_tol=rel_tol, abs_tol=abs_tol):
+                raise ValueError(
+                    f"time {o.time} - {o.asset_id} - FAILED: 'historical_cost_bd == historical_cost_prev'; "
+                    f"historical_cost_bd={o.historical_cost_bd:.4f}, historical_cost_prev={o.historical_cost_prev:.4f}")
+        elif isinstance(o, EquityOption):
+            pass

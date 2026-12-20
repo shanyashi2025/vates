@@ -276,9 +276,8 @@ class Fund:
         self.unalloc_cash += self.asset_rec.total_cash_flow
 
     def asset_validate(self):
-        # for obj in self.assets:
-        #     obj.validate()
-        pass
+        for obj in self.assets:
+            AssetMaster.validate(obj)
 
     def liability_roll_forward(self) -> None:
         inv_ret_bd = self.asset_rec.report_bd(kind="rate_of_return", basis="FAV")

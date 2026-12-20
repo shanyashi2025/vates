@@ -13,10 +13,10 @@ from vates.alm.assets.asset_base import BaseAsset
 
 class EquityOptionTrajectory:
     __slots__ = ('qty_bd', 'qty_ad', 'cash_flow', 'payoff', 'stock_price', 'price', 'volatility', 'q',
-                 'market_value_bd', 'market_value_ad', 'purchase_amount', 'sale_proceeds',)
+                 'market_value_bd', 'market_value_ad',)
     _FIELDS = frozenset({
         'qty_bd', 'qty_ad', 'cash_flow', 'payoff', 'stock_price', 'price', 'volatility', 'q',
-        'market_value_bd', 'market_value_ad', 'purchase_amount', 'sale_proceeds',})
+        'market_value_bd', 'market_value_ad',})
 
     def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
         names = dict(names or {})
@@ -33,8 +33,6 @@ class EquityOptionTrajectory:
         self.q: TDimVariable = _make("q")
         self.market_value_bd: TDimVariable = _make("market_value_bd")
         self.market_value_ad: TDimVariable = _make("market_value_ad")
-        self.purchase_amount: TDimVariable = _make("purchase_amount")
-        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
 
 
 class EquityOption(BaseAsset):
@@ -54,8 +52,8 @@ class EquityOption(BaseAsset):
         q (float): Dividend yield assumption (continuously compounded).
     """
     __slots__ = ('_qty', '_call_put', '_exercise_date', '_exercise_ym', '_price', '_stock_price', '_strike_price',
-                 '_equity_index', '_index_return_kind', '_rf_curve', '_cash_flow', '_payoff', '_purchase_amount',
-                 '_sale_proceeds', 'volatility', 'q', '_trajectory', '_logger',)
+                 '_equity_index', '_index_return_kind', '_rf_curve', '_cash_flow', '_payoff', 'volatility', 'q',
+                 '_trajectory', '_logger',)
 
     def __init__(
         self,
@@ -120,8 +118,6 @@ class EquityOption(BaseAsset):
         self._rf_curve: YieldCurve = risk_free_yield_curve
         self._cash_flow: float = 0.0
         self._payoff: float = 0.0
-        self._purchase_amount: float = 0.0
-        self._sale_proceeds: float = 0.0
         self._logger = model_engine.logger if model_engine else None
         if volatility is None or math.isnan(volatility):
             volatility = BlackScholesCalculator.implied_volatility(
@@ -174,8 +170,6 @@ class EquityOption(BaseAsset):
     def _on_time_change(self) -> None:
         self._cash_flow = 0.0
         self._payoff = 0.0
-        self._purchase_amount = 0.0
-        self._sale_proceeds = 0.0
 
     @property
     def _r(self) -> float:
@@ -277,12 +271,10 @@ class EquityOption(BaseAsset):
             return
         qty = self._qty * proportion
         self._qty -= qty
-        self._sale_proceeds += self._price * qty
         t = self.time
         traj = self._trajectory
         traj.qty_ad[t] = self._qty
         traj.market_value_ad[t] = self.market_value
-        traj.sale_proceeds[t] = self._sale_proceeds
 
     def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
@@ -298,12 +290,10 @@ class EquityOption(BaseAsset):
             check_mode.emit(f"'{self._asset_id}': can not buy negative scale {scale:.4f}.", logger=self._logger)
             return None
         self._qty *= scale
-        self._purchase_amount = self._price * self._qty
         t = self.time
         traj = self._trajectory
         traj.qty_ad[t] = self._qty
         traj.market_value_ad[t] = self.market_value
-        traj.purchase_amount[t] = self._purchase_amount
         return self
 
     @property
@@ -337,16 +327,6 @@ class EquityOption(BaseAsset):
     def payoff(self) -> float:
         """float: Current-period option payoff"""
         return self._payoff
-
-    @property
-    def purchase_amount(self) -> float:
-        """float: Cash paid to acquire equity options during the period."""
-        return self._purchase_amount
-
-    @property
-    def sale_proceeds(self) -> float:
-        """float: Cash received from disposing of equity options during the period."""
-        return self._sale_proceeds
 
     @property
     def trajectory(self) -> EquityOptionTrajectory:

@@ -15,14 +15,12 @@ from vates.alm.assets._bond_component import (BondParameters, BondCashFlow, Bond
 class BondTrajectory:
     __slots__ = ('qty_default', 'qty_maturity', 'qty_bd', 'qty_ad', 'cash_flow', 'extra_spread', 'coupon', 'principal',
                  'recovery', 'credit_loss', 'interest', 'market_price', 'amortized_price', 'market_value_bd',
-                 'market_value_ad', 'amortized_cost_bd', 'amortized_cost_ad', 'purchase_amount', 'sale_proceeds',
-                 'accrued_interest_bd', 'accrued_interest_ad',)
+                 'market_value_ad', 'amortized_cost_bd', 'amortized_cost_ad', 'accrued_interest_bd', 'accrued_interest_ad',)
 
     _FIELDS = frozenset({
         'qty_default', 'qty_maturity', 'qty_bd', 'qty_ad', 'cash_flow', 'extra_spread', 'coupon', 'principal',
         'recovery', 'credit_loss', 'interest', 'market_price', 'amortized_price', 'market_value_bd', 'market_value_ad',
-        'amortized_cost_bd', 'amortized_cost_ad', 'purchase_amount', 'sale_proceeds',
-        'accrued_interest_bd', 'accrued_interest_ad',
+        'amortized_cost_bd', 'amortized_cost_ad', 'accrued_interest_bd', 'accrued_interest_ad',
     })
 
     def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
@@ -47,8 +45,6 @@ class BondTrajectory:
         self.amortized_cost_bd: TDimVariable = _make("amortized_cost_bd")
         self.market_value_ad: TDimVariable = _make("market_value_ad")
         self.amortized_cost_ad: TDimVariable = _make("amortized_cost_ad")
-        self.purchase_amount: TDimVariable = _make("purchase_amount")
-        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
         self.accrued_interest_bd: TDimVariable = _make("accrued_interest_bd")
         self.accrued_interest_ad: TDimVariable = _make("accrued_interest_ad")
 
@@ -70,8 +66,7 @@ class Bond(BaseAsset):
     """
     __slots__ = ('_qty', '_params', '_market_price', '_amortized_price', '_yield_curve', 'extra_spread', '_aci',
                  '_default_risk', '_cash_flow', '_coupon', '_principal', '_recovery', '_credit_loss', '_interest',
-                 '_purchase_amount', '_sale_proceeds', '_cash_flow_gen', '_amortizer', '_pricer', '_trajectory',
-                 '_logger',)
+                 '_cash_flow_gen', '_amortizer', '_pricer', '_trajectory', '_logger',)
 
     
     def __init__(
@@ -140,8 +135,6 @@ class Bond(BaseAsset):
         self._recovery: float = 0.0
         self._credit_loss: float = 0.0
         self._interest: float = 0.0
-        self._purchase_amount: float = 0.0
-        self._sale_proceeds: float = 0.0
         self._logger = model_engine.logger if model_engine else None
         # Compose with specialized components
         self._cash_flow_gen = BondCashFlowGenerator(bond_params=self._params, bond_cash_flow=bond_cash_flow)
@@ -309,8 +302,6 @@ class Bond(BaseAsset):
         self._recovery: float = 0.0
         self._credit_loss: float = 0.0
         self._interest: float = 0.0
-        self._purchase_amount = 0.0
-        self._sale_proceeds = 0.0
 
     @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, *, extra_spread: float | None = None, check_mode: CheckMode = GLOBAL_CHECK_MODE,
@@ -472,13 +463,11 @@ class Bond(BaseAsset):
             return
         qty = self._qty * proportion
         self._qty -= qty
-        self._sale_proceeds += self._market_price * qty
         t = self.time
         traj = self._trajectory
         traj.qty_ad[t] = self._qty
         traj.market_value_ad[t] = self.market_value
         traj.amortized_cost_ad[t] = self.amortized_cost
-        traj.sale_proceeds[t] = self._sale_proceeds
         traj.accrued_interest_ad[t] = self.accrued_interest
 
     def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
@@ -502,25 +491,13 @@ class Bond(BaseAsset):
                             f" != amortized price {self._amortized_price:.4f}.", logger=self._logger)
             return None
         self._qty *= scale
-        self._purchase_amount = self._market_price * self._qty
         t = self.time
         traj = self._trajectory
         traj.qty_ad[t] = self._qty
-        traj.purchase_amount[t] = self._purchase_amount
         traj.market_value_ad[t] = self.market_value
         traj.amortized_cost_ad[t] = self.amortized_cost
         traj.accrued_interest_ad[t] = self.accrued_interest
         return self
-
-    @property
-    def purchase_amount(self) -> float:
-        """float: Cash paid to purchase the bond position during the period."""
-        return self._purchase_amount
-
-    @property
-    def sale_proceeds(self) -> float:
-        """float: Cash received from selling the bond position during the period."""
-        return self._sale_proceeds
 
     @property
     def trajectory(self) -> BondTrajectory:

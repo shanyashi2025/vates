@@ -11,10 +11,10 @@ from vates.alm.assets.asset_base import BaseAsset
 
 
 class EquityTrajectory:
-    __slots__ = ('cash_flow', 'dividend', 'purchase_amount', 'sale_proceeds', 'market_value_bd', 'market_value_ad',
+    __slots__ = ('cash_flow', 'dividend', 'market_value_bd', 'market_value_ad',
                  'historical_cost_bd', 'historical_cost_ad',)
-    _FIELDS = frozenset({'cash_flow', 'dividend', 'purchase_amount', 'sale_proceeds', 'market_value_bd',
-                         'market_value_ad', 'historical_cost_bd', 'historical_cost_ad',})
+    _FIELDS = frozenset({'cash_flow', 'dividend', 'market_value_bd', 'market_value_ad',
+                         'historical_cost_bd', 'historical_cost_ad',})
 
     def __init__(self, *, model_engine: ProjModelEngine | None, owner: str, tag: str, names: Mapping[str, str] | None):
         names = dict(names or {})
@@ -27,8 +27,6 @@ class EquityTrajectory:
         self.market_value_ad: TDimVariable = _make("market_value_ad")
         self.historical_cost_bd: TDimVariable = _make("historical_cost_bd")
         self.historical_cost_ad: TDimVariable = _make("historical_cost_ad")
-        self.purchase_amount: TDimVariable = _make("purchase_amount")
-        self.sale_proceeds: TDimVariable = _make("sale_proceeds")
 
 
 class Equity(BaseAsset):
@@ -41,8 +39,8 @@ class Equity(BaseAsset):
         _historical_cost (float): Cost basis of the equity asset.
 
     """
-    __slots__ = ('_equity_index', '_market_value', '_historical_cost', '_cash_flow', '_dividend',
-                 '_purchase_amount', '_sale_proceeds', '_trajectory', '_logger',)
+    __slots__ = ('_equity_index', '_market_value', '_historical_cost', '_cash_flow', '_dividend', '_trajectory',
+                 '_logger',)
 
     def __init__(
         self,
@@ -80,8 +78,6 @@ class Equity(BaseAsset):
         self._historical_cost: float = self._market_value if (historical_cost is None) else self._nonzero(historical_cost)
         self._dividend: float = 0.0
         self._cash_flow: float = 0.0
-        self._purchase_amount: float = 0.0
-        self._sale_proceeds: float = 0.0
         self._logger = model_engine.logger if model_engine else None
         self._trajectory: EquityTrajectory = EquityTrajectory(
             model_engine=model_engine, owner=asset_id, tag=output_variable_tag, names=output_variable_name_overrides)
@@ -97,8 +93,6 @@ class Equity(BaseAsset):
     def _on_time_change(self) -> None:
         self._dividend = 0.0
         self._cash_flow = 0.0
-        self._purchase_amount = 0.0
-        self._sale_proceeds = 0.0
 
     @time_guard("_time_marker", require_offset=-1, mark=True)
     def roll_forward(self, **kwargs) -> None:
@@ -134,14 +128,12 @@ class Equity(BaseAsset):
                             logger=self._logger)
             return
         amount = self._market_value * proportion
-        self._purchase_amount += amount
         self._market_value = self._nonzero(self._market_value + amount)
         self._historical_cost = self._nonzero(self._historical_cost + amount)
         traj = self._trajectory
         t = self.time
         traj.market_value_ad[t] = self._market_value
         traj.historical_cost_ad[t] = self._historical_cost
-        traj.purchase_amount[t] = self._purchase_amount
 
     @time_guard("_time_marker", require_offset=0)
     def sell_proportion(self, proportion: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> None:
@@ -161,22 +153,12 @@ class Equity(BaseAsset):
             check_mode.emit(f"{self._asset_id}: can not sell >100% proportion {proportion=:.4f}.", logger=self._logger)
             return
         amount = self._market_value * proportion
-        self._sale_proceeds += amount
         self._market_value = self._nonzero(self._market_value - amount)
         self._historical_cost = self._nonzero(self._historical_cost * (1 - proportion))
         t = self.time
         traj = self._trajectory
         traj.market_value_ad[t] = self._market_value
         traj.historical_cost_ad[t] = self._historical_cost
-        traj.sale_proceeds[t] = self._sale_proceeds
-
-    @property
-    def purchase_amount(self) -> float:
-        return self._purchase_amount
-
-    @property
-    def sale_proceeds(self) -> float:
-        return self._sale_proceeds
 
     def buy_profile(self, scale: float, check_mode: CheckMode = GLOBAL_CHECK_MODE) -> Self | None:
         """
@@ -198,12 +180,10 @@ class Equity(BaseAsset):
         amount = self._nonzero(self._market_value * scale)
         self._market_value = amount
         self._historical_cost = amount
-        self._purchase_amount = amount
         t = self.time
         traj = self._trajectory
         traj.market_value_ad[t] = self._market_value
         traj.historical_cost_ad[t] = self._historical_cost
-        traj.purchase_amount[t] = self._purchase_amount
         return self
 
     @property
